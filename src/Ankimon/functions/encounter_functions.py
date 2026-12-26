@@ -1645,17 +1645,15 @@ def save_main_pokemon_progress(
                 # This battle's wounds; a level-up in the reward heals them.
                 record["current_hp"] = int(main_pokemon.hp)
                 for reward_exp, ev_yield, defeated_id in rewards:
-                    reward_notes, _, reward_pending = (
-                        _calculate_mobile_reward(
-                            record,
-                            reward_exp,
-                            ev_yield,
-                            settings_obj,
-                            1,
-                            xp_share=False,
-                            defeated_id=defeated_id,
-                            moves_before=moves_before,
-                        )
+                    reward_notes, _, reward_pending = _calculate_mobile_reward(
+                        record,
+                        reward_exp,
+                        ev_yield,
+                        settings_obj,
+                        1,
+                        xp_share=False,
+                        defeated_id=defeated_id,
+                        moves_before=moves_before,
                     )
                     notes += reward_notes
                     pending += [m for m in reward_pending if m not in pending]
