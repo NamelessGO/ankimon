@@ -507,7 +507,10 @@ class TestWindow(QWidget):
         if pixmap.width() <= 0 or pixmap.height() <= 0:
             return pixmap
         return pixmap.scaled(
-            max_w, max_h, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            max_w,
+            max_h,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
         )
 
     def _load_sprite(self, pokemon, side):
@@ -541,7 +544,9 @@ class TestWindow(QWidget):
             pixmap.load(str(self.default_path))
         return pixmap, bool(loaded)
 
-    def _draw_pokemon_sprite(self, painter, pixmap, x, y, w, h, fainted, tip_direction=1):
+    def _draw_pokemon_sprite(
+        self, painter, pixmap, x, y, w, h, fainted, tip_direction=1
+    ):
         """Draw one battler's sprite at (x, y), tipped over on its side when
         fainted — the classic Game Boy-era faint animation, instead of just
         sitting there at full HP-bar-empty looking no different from normal.
@@ -662,14 +667,24 @@ class TestWindow(QWidget):
 
         # draw pokemon image to a specific pixel
         self._draw_pokemon_sprite(
-            painter, pixmap,
-            (410 - wpkmn_width) + self._enemy_shake_offset[0], (170 - wpkmn_height) + self._enemy_shake_offset[1],
-            new_width, new_height, tip_fainted and enemy_hp <= 0, tip_direction=1,
+            painter,
+            pixmap,
+            (410 - wpkmn_width) + self._enemy_shake_offset[0],
+            (170 - wpkmn_height) + self._enemy_shake_offset[1],
+            new_width,
+            new_height,
+            tip_fainted and enemy_hp <= 0,
+            tip_direction=1,
         )
         self._draw_pokemon_sprite(
-            painter, pixmap2,
-            (144 - mpkmn_width) + self._main_shake_offset[0], (275 - mpkmn_height) + self._main_shake_offset[1],
-            new_width2, new_height2, tip_fainted and main_hp <= 0, tip_direction=-1,
+            painter,
+            pixmap2,
+            (144 - mpkmn_width) + self._main_shake_offset[0],
+            (275 - mpkmn_height) + self._main_shake_offset[1],
+            new_width2,
+            new_height2,
+            tip_fainted and main_hp <= 0,
+            tip_direction=-1,
         )
 
         experience = int(
