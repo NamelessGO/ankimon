@@ -1,7 +1,7 @@
 import json
 
 from aqt import mw
-from aqt.qt import QDialog, QLabel,Qt, QVBoxLayout
+from aqt.qt import QDialog, QLabel, Qt, QVBoxLayout
 from PyQt6.QtWidgets import QDialog, QLabel, QPushButton, QVBoxLayout, QLineEdit
 
 from ..functions.gui_functions import set_window_icon
@@ -31,7 +31,7 @@ def export_to_pkmn_showdown():
     set_window_icon(window)
     window.setWindowTitle("Export Pokemon to Pkmn Showdown")
 
-    pokemon_type_text = ' '.join(t.capitalize() for t in main_pokemon.type)
+    pokemon_type_text = " ".join(t.capitalize() for t in main_pokemon.type)
 
     # Format the Pokemon info
     pokemon_info = "{} ({})\nAbility: {}\nLevel: {}\nType: {}\nEVs: {} HP / {} Atk / {} Def / {} SpA / {} SpD / {} Spe\nIVs: {} HP / {} Atk / {} Def / {} SpA / {} SpD / {} Spe ".format(
@@ -51,7 +51,7 @@ def export_to_pkmn_showdown():
         main_pokemon.iv["def"],
         main_pokemon.iv["spa"],
         main_pokemon.iv["spd"],
-        main_pokemon.iv["spe"]
+        main_pokemon.iv["spe"],
     )
     for attack in main_pokemon.attacks:
         pokemon_info += f"\n- {attack}"
@@ -84,6 +84,7 @@ def export_to_pkmn_showdown():
     # Show the window
     window.show()
 
+
 POKEMON_INFO_FORMAT = """{}{}
 Ability: {}
 Level: {}
@@ -91,6 +92,7 @@ Type: {}
 EVs: {} HP / {} Atk / {} Def / {} SpA / {} SpD / {} Spe
 IVs: {} HP / {} Atk / {} Def / {} SpA / {} SpD / {} Spe
 """
+
 
 def export_all_pkmn_showdown():
     # Create a main window
@@ -132,16 +134,18 @@ def export_all_pkmn_showdown():
             column = 0
             row = 0
             for pokemon in captured_pokemon_data:
-                pokemon_level = pokemon['level']
-                pokemon_ability = pokemon['ability']
-                pokemon_type = pokemon['type']
-                pokemon_type_text = ' '.join(t.capitalize() for t in pokemon_type)
-                pokemon_attacks = pokemon['attacks']
-                pokemon_ev = pokemon['ev']
-                pokemon_iv = pokemon['iv']
+                pokemon_level = pokemon["level"]
+                pokemon_ability = pokemon["ability"]
+                pokemon_type = pokemon["type"]
+                pokemon_type_text = " ".join(t.capitalize() for t in pokemon_type)
+                pokemon_attacks = pokemon["attacks"]
+                pokemon_ev = pokemon["ev"]
+                pokemon_iv = pokemon["iv"]
 
                 if pokemon["nickname"]:
-                    pokemon_name_and_nickname = f"{pokemon['nickname']} ({pokemon['name']})"
+                    pokemon_name_and_nickname = (
+                        f"{pokemon['nickname']} ({pokemon['name']})"
+                    )
                 else:
                     pokemon_name_and_nickname = f"{pokemon['name']}"
 
@@ -167,7 +171,7 @@ def export_all_pkmn_showdown():
                     pokemon_iv["def"],
                     pokemon_iv["spa"],
                     pokemon_iv["spd"],
-                    pokemon_iv["spe"]
+                    pokemon_iv["spe"],
                 )
                 for attack in pokemon_attacks:
                     pokemon_info += f"- {attack}\n"
@@ -176,7 +180,9 @@ def export_all_pkmn_showdown():
 
             mw.app.clipboard().setText(pokemon_info_complete_text)
 
-        save_button.clicked.connect(lambda: save_error_code(error_code_input.text(), logger=logger))
+        save_button.clicked.connect(
+            lambda: save_error_code(error_code_input.text(), logger=logger)
+        )
 
         # Set the layout for the main window
         export_window.setLayout(layout)
@@ -184,6 +190,7 @@ def export_all_pkmn_showdown():
         export_window.exec()
     except Exception as e:
         show_warning_with_traceback(exception=e, message="An error occurred:")
+
 
 def flex_pokemon_collection():
     # Create a main window
@@ -208,16 +215,18 @@ def flex_pokemon_collection():
             column = 0
             row = 0
             for pokemon in captured_pokemon_data:
-                pokemon_level = pokemon['level']
-                pokemon_ability = pokemon['ability']
-                pokemon_type = pokemon['type']
-                pokemon_type_text = ' '.join(t.capitalize() for t in pokemon_type)
-                pokemon_attacks = pokemon['attacks']
-                pokemon_ev = pokemon['ev']
-                pokemon_iv = pokemon['iv']
+                pokemon_level = pokemon["level"]
+                pokemon_ability = pokemon["ability"]
+                pokemon_type = pokemon["type"]
+                pokemon_type_text = " ".join(t.capitalize() for t in pokemon_type)
+                pokemon_attacks = pokemon["attacks"]
+                pokemon_ev = pokemon["ev"]
+                pokemon_iv = pokemon["iv"]
 
                 if pokemon["nickname"]:
-                    pokemon_name_and_nickname = f"{pokemon['nickname']} ({pokemon['name']})"
+                    pokemon_name_and_nickname = (
+                        f"{pokemon['nickname']} ({pokemon['name']})"
+                    )
                 else:
                     pokemon_name_and_nickname = f"{pokemon['name']}"
 
@@ -243,7 +252,7 @@ def flex_pokemon_collection():
                     pokemon_iv["def"],
                     pokemon_iv["spa"],
                     pokemon_iv["spd"],
-                    pokemon_iv["spe"]
+                    pokemon_iv["spe"],
                 )
                 for attack in pokemon_attacks:
                     pokemon_info += f"- {attack}\n"
@@ -251,19 +260,19 @@ def flex_pokemon_collection():
                 pokemon_info_complete_text += pokemon_info
 
                 # Create labels to display the text
-                #label = QLabel(pokemon_info_complete_text)
+                # label = QLabel(pokemon_info_complete_text)
                 # Align labels
-                #label.setAlignment(Qt.AlignmentFlag.AlignCenter)  # Align center
+                # label.setAlignment(Qt.AlignmentFlag.AlignCenter)  # Align center
                 info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)  # Align center
 
                 # Create a layout and add the labels, input field, and button
                 layout = QVBoxLayout()
                 layout.addWidget(info_label)
-                #layout.addWidget(label)
+                # layout.addWidget(label)
 
                 # Copy text to clipboard in Anki
                 mw.app.clipboard().setText(pokemon_info_complete_text)
-        #save_button.clicked.connect(lambda: save_error_code(error_code_input.text()))
+        # save_button.clicked.connect(lambda: save_error_code(error_code_input.text()))
         # Set the layout for the main window
         open_browser_for_pokepaste = QPushButton("Open Pokepaste")
         open_browser_for_pokepaste.clicked.connect(open_browser_window)
