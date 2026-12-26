@@ -2740,8 +2740,13 @@ class AnkimonItemsWeb(QDialog):
             return
         from ..functions.item_wishlist import goals
 
-        owned = {row["item_name"]: row["quantity"] for row in services.db.get_all_items()}
-        wishes = {"item_wishlist": self._wishlist_setting_ids(), "wishlist_goals": goals()}
+        owned = {
+            row["item_name"]: row["quantity"] for row in services.db.get_all_items()
+        }
+        wishes = {
+            "item_wishlist": self._wishlist_setting_ids(),
+            "wishlist_goals": goals(),
+        }
         self.webview_items.page().runJavaScript(
             "if (window.refreshBalls) window.refreshBalls("
             f"{json.dumps(self.item_window.throw_state())}, {json.dumps(owned)},"
@@ -3315,7 +3320,9 @@ class AnkimonItemsWeb(QDialog):
                 name
             ):
                 return "heal"
-            if name in encounter_data.FOSSIL_HALVES or name in getattr(bag, "fossil_pokemon", {}):
+            if name in encounter_data.FOSSIL_HALVES or name in getattr(
+                bag, "fossil_pokemon", {}
+            ):
                 return "fossil"
             if name == rotom.CATALOG:
                 return "form"
@@ -3428,7 +3435,9 @@ class AnkimonItemsWeb(QDialog):
 
         message = f"Bought {ui_name} for {price:,}¥"
         if goal and is_wished(item_name):
-            message += f", you have {item.get('owned_quantity', 0) + 1} now out of {goal}"
+            message += (
+                f", you have {item.get('owned_quantity', 0) + 1} now out of {goal}"
+            )
         elif goal:
             message += ", you have reached your goal"
         return {"ok": True, "message": message}
@@ -3493,7 +3502,11 @@ class AnkimonItemsWeb(QDialog):
         refused. Returns ``{"ok": True, "on": <membership after the toggle>}``
         so the page can paint the button's next state.
         """
-        from ..functions.item_wishlist import SETTING_KEY, clean_wishlist, forget_old_goals
+        from ..functions.item_wishlist import (
+            SETTING_KEY,
+            clean_wishlist,
+            forget_old_goals,
+        )
 
         settings_obj = (
             self.shop_manager.settings_obj if self.shop_manager is not None else None
@@ -3523,7 +3536,10 @@ class AnkimonItemsWeb(QDialog):
         goal = max(0, min(int(goal), MAX_GOAL))
         owned = owned_count(item_name)
         if goal and goal <= owned:
-            return {"ok": False, "message": f"You already have {owned}. Pick a higher goal."}
+            return {
+                "ok": False,
+                "message": f"You already have {owned}. Pick a higher goal.",
+            }
         set_goal(item_name, goal)
         return {"ok": True}
 
@@ -3705,7 +3721,9 @@ class AnkimonItemsWeb(QDialog):
                     evo_list = p_details.get("evos")
                     if evo_list:
                         for target_evo_name in evo_list:
-                            target_data = evolution_target(pokedex_data, target_evo_name)
+                            target_data = evolution_target(
+                                pokedex_data, target_evo_name
+                            )
 
                             if target_data and target_data.get("evoType") in (
                                 "useItem",
@@ -4264,10 +4282,7 @@ class AnkimonItemsWeb(QDialog):
         try:
             from aqt import mw
 
-            if (
-                services.reviewer is not None
-                and getattr(mw, "state", None) == "review"
-            ):
+            if services.reviewer is not None and getattr(mw, "state", None) == "review":
                 services.reviewer.refresh_hud()
         except Exception:
             pass

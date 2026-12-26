@@ -629,10 +629,7 @@ class SettingsWindow(QMainWindow):
         try:
             from aqt import mw
 
-            if (
-                services.reviewer is not None
-                and getattr(mw, "state", None) == "review"
-            ):
+            if services.reviewer is not None and getattr(mw, "state", None) == "review":
                 services.reviewer.refresh_hud()
         except Exception:
             pass
