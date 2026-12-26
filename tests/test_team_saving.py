@@ -92,7 +92,9 @@ def test_a_failed_save_leaves_xp_share_alone_and_can_be_repeated(db, page, setti
 
 
 @pytest.mark.parametrize("read", ["get_team", "get_pokemons_by_individual_ids"])
-def test_a_team_that_could_not_be_read_is_not_saved_as_empty(db, page, settings, monkeypatch, read):
+def test_a_team_that_could_not_be_read_is_not_saved_as_empty(
+    db, page, settings, monkeypatch, read
+):
     with monkeypatch.context() as broken:
         broken.setattr(db, read, cannot_read)
         data = page.get_team_data()

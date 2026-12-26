@@ -135,7 +135,9 @@ def swap_env(monkeypatch):
     monkeypatch.setitem(
         sys.modules,
         "Ankimon.pyobj.reviewer_obj",
-        _stub_module("Ankimon.pyobj.reviewer_obj", Reviewer_Manager=_FakeReviewerManager),
+        _stub_module(
+            "Ankimon.pyobj.reviewer_obj", Reviewer_Manager=_FakeReviewerManager
+        ),
     )
 
     # --- swap_ankimon_account()'s function-local imports -------------------

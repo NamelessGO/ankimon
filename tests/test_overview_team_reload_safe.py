@@ -208,8 +208,8 @@ def test_build_card_html_escapes_nickname(monkeypatch):
     # The raw markup must never survive; only its escaped form may appear.
     assert payload not in html_out
     assert "&lt;img src=x onerror=alert(1)&gt;" in html_out
-    assert "<h3>&lt;img" in html_out          # escaped in the heading body
-    assert 'alt="&lt;img' in html_out         # escaped in the alt attribute
+    assert "<h3>&lt;img" in html_out  # escaped in the heading body
+    assert 'alt="&lt;img' in html_out  # escaped in the alt attribute
 
 
 def test_build_card_html_escapes_type_string(monkeypatch):
