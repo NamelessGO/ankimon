@@ -155,8 +155,13 @@ def item_window_mod():
     """Load the real ``item_window`` with a stubbed Qt/addon runtime."""
     parent_pkgs = ("Ankimon", "Ankimon.functions", "Ankimon.pyobj")
     stub_names = [
-        "aqt", "aqt.utils", "aqt.qt",
-        "PyQt6", "PyQt6.QtGui", "PyQt6.QtWidgets", "PyQt6.QtCore",
+        "aqt",
+        "aqt.utils",
+        "aqt.qt",
+        "PyQt6",
+        "PyQt6.QtGui",
+        "PyQt6.QtWidgets",
+        "PyQt6.QtCore",
         "Ankimon.pyobj.evolution_window",
         "Ankimon.pyobj.InfoLogger",
         "Ankimon.pyobj.pokemon_obj",
@@ -302,7 +307,9 @@ def test_escape_refuses_empty_bag_without_replacing_encounter(
 
 
 @pytest.mark.parametrize("quantity", [1, 3])
-def test_failed_escape_refunds_item_and_reports_failure(item_window_mod, monkeypatch, quantity):
+def test_failed_escape_refunds_item_and_reports_failure(
+    item_window_mod, monkeypatch, quantity
+):
     """A failed replacement returns the spent unit for empty and surviving rows."""
     db = _FakeItemDB({"poke-doll": quantity})
 
@@ -465,6 +472,7 @@ def test_delete_item_reports_a_missing_item_without_writing(item_window_mod):
 
 def test_delete_item_survives_a_broken_bag_row(item_window_mod):
     """A malformed quantity is "no usable stock", not a crash mid-click."""
+
     class _JunkDB(_FakeItemDB):
         def get_item(self, item_name):
             return {"item_name": item_name, "quantity": "lots"}
@@ -488,7 +496,9 @@ def test_a_failing_bag_redraw_cannot_swallow_the_heal(item_window_mod):
     db = _FakeItemDB({"potion": 1})
     pokemon = _FakePokemon(hp=10, max_hp=100)
     win = _make_window(item_window_mod, db, pokemon)
-    win.renewWidgets = MagicMock(side_effect=RuntimeError("wrapped C/C++ object deleted"))
+    win.renewWidgets = MagicMock(
+        side_effect=RuntimeError("wrapped C/C++ object deleted")
+    )
 
     assert win.Check_Heal_Item("mewtwo", 20, "potion", {}) is True
     assert pokemon.hp == 35, "the potion was spent and the heal never landed"
@@ -517,6 +527,7 @@ def test_a_row_that_vanishes_after_the_check_heals_nothing(item_window_mod):
     ``update_item_quantity`` reports "the item was not there" with the same 0 it
     uses for "you just spent your last one". The atomic consume answers instead.
     """
+
     class _VanishingDB(_FakeItemDB):
         def consume_item(self, item_name, count=1):
             self.quantity_calls.append((item_name, -count))
@@ -545,7 +556,9 @@ def test_the_heal_button_handler_survives_having_no_main_pokemon(item_window_mod
     assert win._heal_main_pokemon("potion", 20) is False
     assert db.quantity_calls == []
     assert db.inventory["potion"] == 1
-    assert win.logger.log_and_showinfo.called, "the click reported nothing to the player"
+    assert win.logger.log_and_showinfo.called, (
+        "the click reported nothing to the player"
+    )
 
 
 def test_the_heal_button_handler_heals_the_current_main(item_window_mod):
@@ -637,10 +650,20 @@ def test_potion_cannot_revive_live_faint_with_stale_saved_hp(item_window_mod, re
 
 
 @pytest.mark.parametrize("quantity", [1, 3])
-def test_failed_escape_preserves_real_inventory(item_window_mod, real_db, monkeypatch, quantity):
+def test_failed_escape_preserves_real_inventory(
+    item_window_mod, real_db, monkeypatch, quantity
+):
     """A failed escape preserves the entire SQLite row, including custom metadata."""
-    real_db.save_item(63, "poke-doll", quantity, {"source": "reward"},
-                      category_id=10, cost=1000, fling_power=30, fling_effect_id=1)
+    real_db.save_item(
+        63,
+        "poke-doll",
+        quantity,
+        {"source": "reward"},
+        category_id=10,
+        cost=1000,
+        fling_power=30,
+        fling_effect_id=1,
+    )
     before = real_db.get_item("poke-doll")
 
     def fail(*_args, **_kwargs):
@@ -668,7 +691,8 @@ def test_native_escape_failure_reports_refund_without_exception_details(
     win, _enemy = _escape_window(item_window_mod, real_db, monkeypatch, fail)
     if refund_fails:
         monkeypatch.setattr(
-            real_db, "refund_item",
+            real_db,
+            "refund_item",
             MagicMock(side_effect=OSError("Cannot write /private/profile/ankimon.db")),
         )
     assert win.Handle_EscapeItem("poke-doll") is False
@@ -688,7 +712,10 @@ def test_native_escape_failure_reports_refund_without_exception_details(
         assert real_db.get_item("poke-doll")["quantity"] == 3
     win.renewWidgets.assert_called_once()
     assert real_db.get_mobile_history() == []
-    assert any("/private/profile/encounter.json" in str(call) for call in win.logger.log.call_args_list)
+    assert any(
+        "/private/profile/encounter.json" in str(call)
+        for call in win.logger.log.call_args_list
+    )
 
 
 @pytest.mark.parametrize("quantity", [1, 3])

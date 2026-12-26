@@ -20,7 +20,9 @@ def _set_lang(monkeypatch, lang_id):
     monkeypatch.setattr(
         services,
         "settings",
-        SimpleNamespace(get=lambda key, *a, **kw: lang_id if key == "misc.language" else None),
+        SimpleNamespace(
+            get=lambda key, *a, **kw: lang_id if key == "misc.language" else None
+        ),
     )
 
 
@@ -51,7 +53,9 @@ def test_english_item_names_keep_acute_accent(monkeypatch, key, fallback, expect
         (6, "poke-toy", "Pokéwedel"),  # German
     ],
 )
-def test_non_english_item_names_use_localized_table(monkeypatch, lang_id, key, expected):
+def test_non_english_item_names_use_localized_table(
+    monkeypatch, lang_id, key, expected
+):
     from Ankimon.localized_text import item_name
 
     _set_lang(monkeypatch, lang_id)
