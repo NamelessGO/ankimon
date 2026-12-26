@@ -716,7 +716,9 @@ def test_shake_sprite_moves_only_the_named_side_diagonally(make_window, monkeypa
     assert win._main_shake_offset == (0, 0)
 
 
-def test_shake_sprite_offsets_are_diagonal_not_purely_horizontal(make_window, monkeypatch):
+def test_shake_sprite_offsets_are_diagonal_not_purely_horizontal(
+    make_window, monkeypatch
+):
     win = make_window()
     win.show()
 
@@ -724,7 +726,9 @@ def test_shake_sprite_offsets_are_diagonal_not_purely_horizontal(make_window, mo
     monkeypatch.setattr(
         sys.modules[_MODULE_NAME].QTimer,
         "singleShot",
-        staticmethod(lambda _delay, fn: (fn(), seen_offsets.append(win._main_shake_offset))),
+        staticmethod(
+            lambda _delay, fn: (fn(), seen_offsets.append(win._main_shake_offset))
+        ),
     )
 
     win._shake_sprite("main")
@@ -788,8 +792,14 @@ def test_draw_pokemon_sprite_rotates_90_degrees_when_fainted(make_window):
     # _draw_pokemon_sprite is a plain method — call it directly on an
     # unconstructed instance via the class, no QWidget/painter needed.
     win._draw_pokemon_sprite(
-        _FakePainter(), object(), 0, 0, 40, 40,
-        fainted=True, tip_direction=1,
+        _FakePainter(),
+        object(),
+        0,
+        0,
+        40,
+        40,
+        fainted=True,
+        tip_direction=1,
     )
 
     assert rotations == [90]
@@ -800,15 +810,30 @@ def test_draw_pokemon_sprite_tips_the_other_way_for_the_other_side(make_window):
     rotations = []
 
     class _FakePainter:
-        def save(self): pass
-        def restore(self): pass
-        def translate(self, x, y): pass
-        def rotate(self, degrees): rotations.append(degrees)
-        def drawPixmap(self, x, y, pixmap): pass
+        def save(self):
+            pass
+
+        def restore(self):
+            pass
+
+        def translate(self, x, y):
+            pass
+
+        def rotate(self, degrees):
+            rotations.append(degrees)
+
+        def drawPixmap(self, x, y, pixmap):
+            pass
 
     win._draw_pokemon_sprite(
-        _FakePainter(), object(), 0, 0, 40, 40,
-        fainted=True, tip_direction=-1,
+        _FakePainter(),
+        object(),
+        0,
+        0,
+        40,
+        40,
+        fainted=True,
+        tip_direction=-1,
     )
 
     assert rotations == [-90]
@@ -819,14 +844,28 @@ def test_draw_pokemon_sprite_does_not_rotate_when_not_fainted(make_window):
     calls = []
 
     class _FakePainter:
-        def save(self): calls.append("save")
-        def restore(self): calls.append("restore")
-        def translate(self, x, y): calls.append("translate")
-        def rotate(self, degrees): calls.append("rotate")
-        def drawPixmap(self, x, y, pixmap): calls.append(("drawPixmap", x, y))
+        def save(self):
+            calls.append("save")
+
+        def restore(self):
+            calls.append("restore")
+
+        def translate(self, x, y):
+            calls.append("translate")
+
+        def rotate(self, degrees):
+            calls.append("rotate")
+
+        def drawPixmap(self, x, y, pixmap):
+            calls.append(("drawPixmap", x, y))
 
     win._draw_pokemon_sprite(
-        _FakePainter(), object(), 5, 7, 40, 40,
+        _FakePainter(),
+        object(),
+        5,
+        7,
+        40,
+        40,
         fainted=False,
     )
 
@@ -1163,7 +1202,7 @@ def test_an_uninterrupted_shake_still_animates_and_settles(make_window, qapp):
     assert len(painted) == 5, f"expected all five steps, got {painted}"
     assert any(offset != (0, 0) for offset, _ in painted), "nothing ever moved"
     assert win._enemy_shake_offset == (0, 0)  # settled
-    assert win._main_shake_offset == (0, 0)   # never touched — enemy attacked
+    assert win._main_shake_offset == (0, 0)  # never touched — enemy attacked
 
 
 def test_a_debounced_render_still_keeps_the_new_battle_log_line(
@@ -1300,9 +1339,7 @@ def test_open_dynamic_window_reopen_mid_battle_preserves_view_and_counter(
         win.hide()
 
 
-def test_open_dynamic_window_reopen_death_view_keeps_buttons(
-    make_window, monkeypatch
-):
+def test_open_dynamic_window_reopen_death_view_keeps_buttons(make_window, monkeypatch):
     win = make_window()
     win.display_pokemon_death()
     assert win.current_view == "death"
