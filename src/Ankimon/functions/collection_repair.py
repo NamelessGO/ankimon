@@ -87,9 +87,8 @@ def _is_struggle_only(attacks) -> bool:
 
 
 def _matches_struggle_repair_name(name) -> bool:
-    return (
-        isinstance(name, str)
-        and name.strip().lower().startswith(_STRUGGLE_REPAIR_PREFIXES)
+    return isinstance(name, str) and name.strip().lower().startswith(
+        _STRUGGLE_REPAIR_PREFIXES
     )
 
 

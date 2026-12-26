@@ -130,11 +130,7 @@ DEOXYS_EXCLUSIONS = {
 
 def _normalize_learnset_key(name: str) -> str:
     return (
-        name.lower()
-        .replace("-", "")
-        .replace(" ", "")
-        .replace("'", "")
-        .replace(".", "")
+        name.lower().replace("-", "").replace(" ", "").replace("'", "").replace(".", "")
     )
 
 
