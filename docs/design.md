@@ -173,7 +173,8 @@ and tiles.
   under the list.
 - Opening the panel moves no item, as in the Pokémon PC. It covers the last column, and the
   list glides over by one column for an item in that one. An arrow stands on the side that
-  has more. `items.css` sets how many columns fit.
+  has more. `items.css` sets how many columns fit. Just above the narrow layout the title,
+  the search field and the pictures are smaller, so that three do.
 - The lists scroll without a bar.
 - The shop has Poké Balls and a cure for each lasting condition every day, with a daily
   limit (`DAILY_LIMITS` in `ankimon_shop.py`). They come first, under **Every day**, and the
@@ -186,14 +187,15 @@ and tiles.
   turn the button off and say what is missing: "You need 2,140¥ more." While a
   Poké Ball is picked, the panel compares the five best balls that the player owns:
   the bar is the chance now, and its outline the chance at 1 HP. All of it follows the
-  battle while the window is open. The first time only, a
+  battle while the window is open. In a short window the ball's picture is beside its name,
+  to leave room for them. The first time only, a
   callout with an arrow points at an outline, and any click or key closes it.
 - **Sell** pays half of the price, as in most Pokémon games (`item_selling.py`). One pop-up
   asks how many and shows what the player will have. Up to ten, each number has its mark to
   click. A pull of 22px is enough for the next number, because the handle would otherwise
-  stay put until halfway there, which is far with two or three. An item that the shop
-  doesn't take has no button: one without a price, a TM and what is never used up. Sales
-  don't count toward the 400¥ a day from reviews.
+  stay put until halfway there, which is far with two or three. For an item
+  that the shop doesn't take, the button is off and says **Can't be sold**: one without a
+  price, a TM and what is never used up. Sales don't count toward the 400¥ a day from reviews.
 - Say what happened once, in the message at the top. No pop-up repeats it.
 - The categories open under the list that you are in. The other list opens at the
   same category. While a category is open, the arrow on its list leads back to
@@ -202,7 +204,8 @@ and tiles.
   such as POKéMON. In English, a healing item says only what it restores here.
 - An action never moves the selection to another item, and Enter on a tile only
   goes to the main action. Pressing it again after the last purchase you can
-  afford doesn't use the item. Holding Enter acts once.
+  afford doesn't use the item. Holding Enter acts once. When the last one of an item is
+  sold or used, the arrow keys go on from its place in the list.
 - Every Pokémon choice uses the same picker: who evolves, who holds the item and
   who gives it back.
 
@@ -358,10 +361,12 @@ of commands on its tile, and an empty slot opens the picker.
 - Matchups is an arena in the color of the type you choose. A Pokémon stands one
   step higher for hitting that type hard and one for resisting it, and it sinks
   into the ground if it is weak to it. The small blocks under each type show the
-  same heights. The types run from the team's best arena to its worst. The names
-  are in the ground and what each Pokémon does there is below it. While a gift is on the
-  team, that ground has less of the color, so that a purple name can be read on it. With
-  sprites hidden, the team stays in its Poké Balls.
+  same heights. The names are in the ground and what each Pokémon does there is below
+  it. While a gift is on the team, that ground has less of the color, so that a purple
+  name can be read on it. With sprites hidden, the team stays in its Poké Balls.
+- The types run from the team's best arena to its worst, or from A to Z. The button for
+  that is beside **Discard** and **Save Team**, and in a narrow window at the end of the
+  tabs' line.
 - `openMenu` in `team.js` draws the commands and the lists of the dropdowns,
   because the system would draw its own list for a `<select>`.
 - There is no dialogue box. `data-tip` gives a control a tip, which holds the
@@ -447,6 +452,19 @@ filters and saves, and the page in `ankimon_pc_web/` only asks for what it shows
 - The **Stats** tab has the same chart as the Ankidex. Its arrows change it to the IVs and
   the EVs. IVs of 31 and EVs of 252 are green, as they can't get better, and an arrow
   shows what the nature raises and lowers.
+- While a Bottle Cap in the bag would make a stat better, the **Stats** tab has the cap in
+  the corner of the Pokémon's picture. Beside the chart and its name it was too cramped, and
+  the tabs leave no room beside **Evolution**. Only 38px are free beside the largest sprites,
+  so the count is under the cap there. Without sprites it is in the corner of the chart.
+- It opens the chart once more, large and with the Pokémon in the middle (`bottle-caps.js`).
+  The first version was a table with seven rows, and too much to read for one small decision.
+  The shape says how perfect each stat is. A number is only there for the stat under the
+  cursor, as the shape and a number for how high a stat is would contradict each other.
+- A click on a stat or its mark on the line, or on the gold cap for all six, asks first,
+  because a cap is rare and can't be taken back. Then the cap flies there, the corner snaps
+  to the edge and the number counts up. The pop-up stays open for the next one. Nothing
+  crosses the Pokémon: bands of light looked like a broken picture.
+- A trained stat is a green 31 on the IVs chart, and its tip has the IV it was caught with.
 - The **Evolution** tab is a tree: the stages before this Pokémon, itself, and all that it
   can become (`evolution.js`). It has the tiles, the links, the silhouettes and the
   scrambled names of the Discovery Map. A link is dashed until that step can happen, and
@@ -686,7 +704,8 @@ saved options. Keep the [Help Guide](../assets/HelpInfos/HelpInfos.html) and
 The card stays the easiest thing to read, and everything around it looks like part of
 Anki. Put plain text on Anki's own background and line it up. Don't add dark boxes,
 frames or stepped outlines here: over the card they look heavy and restless. The pixel
-UI shows in the font, the bars, the arrows and the cursor. The one box is a condition's.
+UI shows in the font, the bars, the arrows and the cursor. The only boxes are a
+condition's and the small one of **IV+**.
 
 **HUD.** [`create_gui_functions.py`](../src/Ankimon/functions/create_gui_functions.py)
 builds the markup and
@@ -700,10 +719,14 @@ the styles.
   Nothing says that a Pokémon is battling.
 - The wild Pokémon's types are off by default (**Enemy Type**). They stand beside its
   sprite, before a condition. That comes and goes, and the types stay where they are.
-  Each is a word in its own color, not a `px-type`: a condition's box stands out because
-  it is the only one. With **Styling** off, they come after the level. Dashes set them
-  apart from what is beside them on that line: `Lv 48 - Fire/Flying - [CAPTURED]`.
+  Each is a word in its own color, not a `px-type`, so that the two boxes stand out.
+  With **Styling** off, they come after the level. Dashes set them apart from what is
+  beside them on that line: `Lv 48 - Fire/Flying - [CAPTURED]`.
 - A type that changes in battle, as with Protean, changes here too (`current_wild_types`).
+- **IV+** says that the wild Pokémon's IVs add up to more than those of any you own in its
+  evolution line (`iv_comparison.py`). It is off by default (**Enemy IV+**). The small
+  green box stands beyond the types. In the name line it would push the HP or the level
+  of a long name onto another line.
 - By default, a condition is in a small box of its own color, the `--status-` colors in
   `pixel-ui.css`. **Status style** can turn it into plain text like the boosts. Nothing
   else moves between the two.
