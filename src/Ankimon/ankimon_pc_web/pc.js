@@ -50,6 +50,7 @@
         {name: 'IVs', key: 'iv', max: 31, best: 31, all: 186},
         {name: 'EVs', key: 'ev', max: 252, best: 252, all: 510},
     ];
+    const IVS = CHARTS.findIndex(({key}) => key === 'iv');
     const CLOCKWISE = ['hp', 'atk', 'def', 'spe', 'spd', 'spa'];  // From the top, as in the games
 
     const COLUMNS = [
@@ -64,6 +65,7 @@
         details: null,    // The chosen Pokémon
         tab: 'moves',
         chart: 0,         // What the chart on the Stats tab shows, in CHARTS
+        picked: null,     // The evolution that the player picked in the tree, by species
         moves: null,      // While the move picker is open: {mon, slot, old, level, tms, source, sort, up}
         items: null,      // While the item picker is open: {mon, list}
         busy: false,      // An action is waiting for Python
@@ -79,6 +81,7 @@
     const last = (list) => list[list.length - 1];
     const isVisible = (part) => part.getClientRects().length > 0 && getComputedStyle(part).visibility !== 'hidden';
     const isNarrow = () => matchMedia('(max-width: 760px)').matches;
+    const isStill = () => document.body.classList.contains('still') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function el(tag, props = {}, ...children) {
         const node = document.createElement(tag);
@@ -285,18 +288,34 @@
         tile.classList.toggle('gift', Boolean(mon?.g));
         tile.disabled = !mon;
         tile.dataset.id = mon?.id || '';
+        picture.querySelector('.px-chains')?.remove();
         if (!mon) return;
         setSprite(picture.firstElementChild, mon.sprite);
+        if (mon.unusable) {
+            const chains = el('canvas', {class: 'px-chains', width: '96', height: '96', 'aria-hidden': 'true'});
+            picture.append(chains);
+            pixelChains.hold(chains, picture.firstElementChild);
+        }
         marks.replaceChildren(...[
             mon.bff && el('span', {class: 'sr-only', text: 'Best friend'}),
             mon.fav && el('span', {class: 'sr-only', text: 'Favorite'}),
-            mon.evo && mark(mon.evo, mon.evo === 'ready' ? 'ready' : 'wait'),
+            mon.unusable ? el('span', {class: 'wait locked', role: 'img', 'aria-label': mon.unusable}, icon('lock'))
+                : mon.evo && mark(mon.evo, mon.evo === 'ready' ? 'ready' : 'wait'),
         ].filter(Boolean));
         name.replaceChildren(...nameNodes(mon.n, mon.s, mon.g));
         // The number that the boxes are sorted by. A name or a date leaves room for the level.
         const {short = ''} = SORTS[state.query.sort];
         const level = el('span', {class: 'level'}, 'Lv ', el('b', {text: String(mon.l)}));
         numbers.replaceChildren(level, ...(mon.v != null ? [el('span', {}, short && `${short} `, el('b', {text: mon.v}))] : []));
+    }
+
+    // Each sentence on its own line
+    const inLines = (text) => text.replaceAll('. ', '.\n');
+
+    // A gift that waits for a trainer level shakes its chains, but it can't get out.
+    function rattle(place) {
+        const chains = place?.querySelector('.px-chains:not(.hidden)');
+        if (chains && !document.body.classList.contains('still')) pixelChains.rattle(chains, place.querySelector('img'));
     }
 
     const giftFrom = (gift) => (gift.from ? `A gift from ${gift.from}.` : 'A gift.');
@@ -313,6 +332,7 @@
             const mon = state.page.pokemon[slot];
             tile.dataset.tip = [
                 name.scrollWidth > name.clientWidth && mon?.n,
+                mon?.unusable && inLines(mon.unusable),
                 ...(mon?.g ? [giftFrom(mon.g), mon.g.note && `“${mon.g.note}”`] : []),
                 mon?.bff && 'Your best friend: nobody has more friendship.',
             ].filter(Boolean).join('\n');
@@ -446,6 +466,7 @@
         const other = details.id !== state.details?.id;
         // A pop-up is about the last one. Without one, it came from a right click.
         if (other && state.details) closePopUps();
+        if (other) state.picked = null;
         state.details = details;
         if (!hasTab(details, state.tab)) state.tab = 'moves';
         paintPanel();
@@ -486,8 +507,7 @@
         if (Math.abs(left - before) < 1) return;  // Or already on its way there
         glide?.cancel();
         list.scrollLeft = left;
-        const still = document.body.classList.contains('still') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (!gently || still) return;
+        if (!gently || isStill()) return;
         const way = list.scrollLeft - before;
         glide = $('box').animate([{transform: `translateX(${way}px)`}, {transform: 'none'}], {duration: 220, easing: 'ease-out'});
     }
@@ -592,6 +612,7 @@
         $('pc-cp-part').dataset.tip = `Its battle strength, from its stats and level. At level 100 it would be ${number(mon.cp100)}.`;
         $('pc-picture').style.setProperty('--ground', typeColor(mon.types[0]?.t));
         setSprite($('pc-sprite'), mon.sprite);
+        paintLock(mon);
         const {now, need} = mon.xp;  // Nothing is needed at the highest level.
         $('pc-xp').firstElementChild.style.setProperty('--level', `${need ? Math.min(100, (now / need) * 100) : 100}%`);
         $('pc-xp').lastElementChild.textContent = need ? `${number(Math.max(0, need - now))} XP to Lv ${mon.level + 1}` : 'Highest level';
@@ -603,15 +624,17 @@
         }
         $('panel-tabs').querySelector('.px-alert').hidden = !evolution?.ready_id;
         $('panel-body').replaceChildren(...{moves: movesTab, stats: statsTab, evolution: evolutionTab, about: aboutTab, note: noteTab}[state.tab](mon));
+        $('make-active').textContent = mon.main ? 'In battle' : 'Make active';
+        $('make-active').disabled = mon.main;
+        // A click says why it is off. The keyboard can still reach it.
+        const unusable = mon.main ? '' : mon.unusable;
+        $('make-active').setAttribute('aria-disabled', Boolean(unusable));
+        $('make-active').setAttribute('aria-description', unusable);
+        paintEvolve();  // It takes some of the room that the tab has.
+        paintCap(mon);
         fitChart();
         fitEntry();
         fitEvolutions();
-
-        // Evolve is the main button while it is on screen.
-        const evolving = state.tab === 'evolution' && evolution?.ready_id;
-        $('make-active').textContent = mon.main ? 'In battle' : 'Make active';
-        $('make-active').disabled = mon.main;
-        $('make-active').classList.toggle('primary', !evolving);
         const {held} = mon;
         $('held-item').replaceChildren(el('span', {text: held ? held.n : 'Give an item'}));
         $('held-item').setAttribute('aria-label', held ? `Held item: ${held.n}` : 'Give an item');
@@ -634,8 +657,26 @@
         if (focused) $('panel').querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
         // The button that had the focus can be gone or off now. The open tab takes over.
         const active = document.activeElement;
-        if (inside && (!$('panel').contains(active) || active.disabled)) $('panel-tabs').querySelector('[aria-current="true"]').focus({preventScroll: true});
+        if (inside && (!$('panel').contains(active) || active.disabled || !isVisible(active))) $('panel-tabs').querySelector('[aria-current="true"]').focus({preventScroll: true});
         tipFor(null);
+    }
+
+    // A gift that waits for a trainer level is in chains. It earns no XP, so in place of that a
+    // bar goes from Lv 1 to the level that the player needs, and shows where they are.
+    const waits = (mon) => !mon.main && Boolean(mon.unusable);
+
+    function paintLock(mon) {
+        const chains = $('pc-picture').querySelector('.px-chains');
+        chains.classList.toggle('hidden', !waits(mon));
+        $('pc-lock').classList.toggle('hidden', !waits(mon));
+        $('pc-xp').classList.toggle('hidden', waits(mon));
+        pixelChains.hold(chains, $('pc-sprite'));  // Also when the last one was still shaking
+        if (!waits(mon)) return;
+        const {now, need} = mon.trainer;
+        $('pc-lock').style.setProperty('--level', `${Math.max(0, (now - 1) / (need - 1)) * 100}%`);
+        $('lock-need').textContent = need;
+        $('lock-now').textContent = `You are at ${now}`;
+        $('lock-now').style.setProperty('--digits', String(now).length);  // For its width
     }
 
     // Whole sizes keep the pixels square: twice as large, or as it is. The Pokémon
@@ -646,8 +687,11 @@
         const room = $('pc-picture').clientHeight;
         if (!width || !room || !state.details) return;
         const [x, y, w, h] = state.details.art || [0, 0, width, height];
-        const scale = 2 * h <= room ? 2 : Math.min(1, room / h);
-        const feet = Math.max(0, Math.min(16, room - h * scale));  // A tall one stands lower.
+        // Where chains are not twice as large, one in them isn't, either.
+        const isLarge = 2 * h <= room && !(waits(state.details) && room < 192);
+        const scale = isLarge ? 2 : Math.min(1, room / h);
+        // One in chains hangs in the middle of them. A tall one stands lower.
+        const feet = Math.max(0, waits(state.details) ? (room - h * scale) / 2 : Math.min(16, room - h * scale));
         image.style.width = `${width * scale}px`;
         image.style.marginLeft = `${(width / 2 - x - w / 2) * scale}px`;
         image.style.marginBottom = `${feet - (height - y - h) * scale}px`;
@@ -686,8 +730,23 @@
         return [
             el('button', {id: 'chart-choice', class: 'px-stepper', 'data-act': 'chart', 'data-key': 'chart'},
                 el('span', {class: 'px-arrow solid previous'}), el('span', {class: 'choice'}), el('span', {class: 'px-arrow solid next'})),
-            el('div', {id: 'stat-chart', class: 'px-chart'}),
+            el('div', {class: 'chart-place'}, el('div', {id: 'stat-chart', class: 'px-chart'})),
         ];
+    }
+
+    // With the stats, and while a cap in the bag would make one better. It is in the corner of
+    // the picture, or of the chart when sprites are hidden.
+    function paintCap({caps: [cap], stats}) {
+        $('use-cap')?.remove();
+        if (state.tab !== 'stats' || !cap || stats.every(({iv}) => iv >= CHARTS[IVS].best)) return;
+        const image = el('img', {alt: ''});
+        setSprite(image, cap.sprite);
+        const isBare = document.body.classList.contains('ankimon-sprites-hidden');
+        const place = isBare ? $('stat-chart').parentElement : $('pc-picture');
+        place.append(el('button', {
+            id: 'use-cap', class: 'px-button', 'data-key': 'use-cap', 'data-tip': `Use a ${cap.n}.`, 'aria-label': `Use a ${cap.n}`,
+            onclick: () => bottleCaps.open(state.details),
+        }, image, el('span', {text: 'Bottle Cap'}), el('b', {text: `×${number(cap.count)}`})));
     }
 
     // As large as the panel allows
@@ -701,7 +760,9 @@
         const shown = CLOCKWISE.map((id) => {
             const stat = stats.find(({k}) => k === id);
             const value = stat[key];
-            if (best) return {name: stat.n, value, mark: value >= best ? 'best' : undefined};
+            const caught = key === 'iv' ? stat.caught_iv : null;
+            const tip = caught === null ? undefined : `Trained with a Bottle Cap. It was ${caught}.`;
+            if (best) return {name: stat.n, value, mark: value >= best ? 'best' : undefined, tip};
             const [mark, words] = {1: ['up', 'Raised'], '-1': ['down', 'Lowered']}[stat.nature] || [];
             return {name: stat.n, value, mark, tip: mark && `${words} by its ${nature.n} nature.`};
         });
@@ -731,11 +792,12 @@
         fitChart();
     }
 
+    // Once it is full, the tick in the tree says so.
     function friendshipBar({friendship: {now, goal}}) {
-        if (!goal) return null;
+        if (!goal || now >= goal) return null;
         return el('div', {class: 'friendship'},
-            el('p', {}, 'Friendship', el('b', {text: now >= goal ? number(now) : `${number(now)}/${number(goal)}`})),
-            el('i', {class: 'px-meter', style: `--level: ${Math.min(100, (now / goal) * 100)}%`}));
+            el('p', {}, 'Friendship', el('b', {text: `${number(now)}/${number(goal)}`})),
+            el('i', {class: 'px-meter', style: `--level: ${(now / goal) * 100}%`}));
     }
 
     const evolutions = window.evolutionTree({el, setSprite, typeColor, nameNodes});
@@ -748,6 +810,56 @@
             status && el('p', {class: 'note', text: status}),
             routes.length && evolutions.draw(mon),
         ].filter(Boolean);
+    }
+
+    // What Evolve is about: the one that the player picked, or the only one that it can be.
+    function evolutionInMind() {
+        const {routes} = state.details.evolution;
+        const possible = routes.filter((route) => route.now);
+        const [only] = routes.length === 1 ? routes : possible.length === 1 ? possible : [];
+        return routes.find((route) => route.id === state.picked) || only;
+    }
+
+    function paintEvolve() {
+        const button = $('evolve');
+        const {evolution, main, unusable} = state.details;
+        const isShown = state.tab === 'evolution' && evolution.routes.length > 0;
+        const route = isShown && evolutionInMind();
+        const possible = isShown ? evolution.routes.filter(({now}) => now).length : 0;
+        const canEvolve = route ? route.now : possible > 0;
+        const name = route?.set_region ? 'Switch region' : route?.dex ? `Evolve into ${route.n}` : 'Evolve';
+        button.classList.toggle('hidden', !isShown);
+        button.classList.toggle('primary', canEvolve);
+        button.setAttribute('aria-disabled', String(!canEvolve && !route?.set_region));
+        button.firstElementChild.textContent = name;
+        button.lastElementChild.textContent = route ? route.note : possible ? `${possible} are possible now` : 'None is possible yet';
+        for (const row of document.querySelectorAll('[data-act="pick"]')) {
+            const isPicked = Number(row.dataset.species) === route?.id;
+            row.classList.toggle('chosen', isPicked);
+            row.setAttribute('aria-pressed', String(isPicked));
+        }
+        // One main button at a time
+        $('make-active').classList.toggle('primary', !canEvolve && (main || !unusable));
+    }
+
+    function pick(species) {
+        state.picked = species === state.picked ? null : species;
+        paintEvolve();
+    }
+
+    const evolveInto = (species) => act(state.details, 'evolve', species);
+
+    function evolve() {
+        const mon = state.details;
+        const route = evolutionInMind();
+        if (route?.set_region) call('openActiveRegion');
+        else if (route?.now) evolveInto(route.id);
+        else if (!route && mon.evolution.routes.some(({now}) => now)) {
+            $('evolution-title').replaceChildren('What should ', ...nameNodes(mon.name, mon.shiny, mon.gift), ' become?');
+            $('evolution-list').replaceChildren(...evolutions.choices(mon));
+            $('evolution-picker').style.setProperty('--count', Math.min(4, mon.evolution.routes.length));
+            openPopUp($('evolution-picker'), $('evolution-list').firstElementChild);
+        }
     }
 
     function aboutTab(mon) {
@@ -795,16 +907,24 @@
     // ---------------- Actions ----------------
     // Do something to `mon`, the Pokémon that the button or the pop-up is about. Another
     // one can be open by now. One click, one request: ignore more until Python answers.
-    async function act(mon, method, ...args) {
+    async function ask(mon, method, ...args) {
         if (state.busy || !mon) return null;
         state.busy = true;
         const answer = await call(method, mon.id, ...args);
         state.busy = false;
-        if (answer.message) toast(sentence(answer.message, mon, answer.details?.name), !answer.ok);
-        if (mon.id === state.details?.id) {
-            if (answer.details?.ok) setDetails(answer.details);
-            else if (!answer.ok) select(mon.id, true);  // It can be gone.
-        }
+        return answer;
+    }
+
+    function showAnswer(mon, {ok, message, details}) {
+        if (message) toast(sentence(message, mon, details?.name), !ok);
+        if (mon.id !== state.details?.id) return;
+        if (details?.ok) setDetails(details);
+        else if (!ok) select(mon.id, true);  // It can be gone.
+    }
+
+    async function act(mon, method, ...args) {
+        const answer = await ask(mon, method, ...args);
+        if (answer) showAnswer(mon, answer);
         return answer;
     }
 
@@ -822,10 +942,12 @@
     }
 
     let answerConfirm = null;
-    function confirm(title, text, action) {
+    function confirm(title, text, action, isSafe = false) {
         $('confirm-title').replaceChildren(...title);
         $('confirm-text').replaceChildren(...text);
         $('confirm-ok').textContent = action;
+        $('confirm-ok').classList.toggle('danger', !isSafe);
+        $('confirm-ok').classList.toggle('primary', isSafe);
         openPopUp($('confirm'), $('confirm').querySelector('[data-close]'));
         return new Promise((done) => { answerConfirm = done; });
     }
@@ -844,6 +966,7 @@
 
     // ---------------- Pop-ups ----------------
     let returnTo = null;
+    const openedAt = new WeakMap();
     const openPopUps = () => [...document.querySelectorAll('dialog[open]')];
     // They are about the Pokémon that was open when they opened.
     const closePopUps = () => openPopUps().forEach((popUp) => popUp.close());
@@ -856,6 +979,7 @@
         const box = popUp.firstElementChild;
         box.style.height = '';
         popUp.showModal();
+        openedAt.set(popUp, performance.now());
         if (box.querySelector('.picker-list')) box.style.height = `${box.offsetHeight}px`;
         focus.focus();
     }
@@ -872,7 +996,8 @@
         state.outdated = false;
         // The panel can have been drawn again in the meantime.
         const key = returnTo?.dataset.key;
-        focusOn(key ? $('panel').querySelector(`[data-key="${CSS.escape(key)}"]`) : returnTo);
+        // The button is gone when there is no use for another Bottle Cap.
+        focusOn(key ? $('panel').querySelector(`[data-key="${CSS.escape(key)}"]`) : returnTo) || focusOn($('panel-tabs').querySelector('[aria-current="true"]'));
     }
 
     // ---------------- Move picker ----------------
@@ -987,6 +1112,25 @@
         act(mon, 'giveItem', name).then(refresh);
     }
 
+    // ---------------- Bottle Caps ----------------
+    const bottleCaps = window.bottleCaps({
+        popUp: $('cap-picker'), el, setSprite, nameNodes, number, openPopUp, isStill,
+        isSure(cap, stat) {
+            const text = !stat ? `This will make every stat perfect and use up your ${cap.n}.`
+                // At a low level one IV more or less makes no difference yet.
+                : stat.best === stat.value ? `It will stay at ${number(stat.value)} at this level, using up a ${cap.n}.`
+                    : `It will go from ${number(stat.value)} to ${number(stat.best)}, using up a ${cap.n}.`;
+            return confirm([`Train ${stat ? stat.n : 'all six'}?`], [text], 'Train', true);
+        },
+        use: (mon, cap, stat) => ask(mon, 'train', cap, stat),
+        // The player saw what a cap did, so only a refusal needs words.
+        used(mon, answer) {
+            if (!answer) return;
+            showAnswer(mon, answer.ok ? {...answer, message: ''} : answer);
+            if (answer.ok) refreshTile(mon.id);
+        },
+    });
+
     // What the row or tile under the cursor is
     function explain(target) {
         const row = target.closest?.('[data-move]');
@@ -1016,7 +1160,7 @@
             tile,
             id: mon.id,
             list: [
-                !mon.main && ['Make active', () => act(mon, 'makeActive').then(refresh)],
+                !mon.main && !mon.unusable && ['Make active', () => act(mon, 'makeActive').then(refresh)],
                 [mon.favorite ? 'Remove from favorites' : 'Add to favorites', () => toggleFavorite(mon)],
                 [mon.held ? 'Change item' : 'Give an item', () => openItems(mon)],
                 mon.held && [`Take back ${mon.held.n}`, () => act(mon, 'takeItem').then(refresh)],
@@ -1045,6 +1189,17 @@
     }
 
     const refresh = () => loadBox();
+
+    // It has another number now, and keeps its place until the player opens a box.
+    async function refreshTile(id) {
+        const {pokemon = []} = await call('getBox', JSON.stringify({...state.query, show: id}));
+        const mon = pokemon.find((one) => String(one?.id) === String(id));
+        const tile = tileFor(id);
+        if (!mon || !tile) return;
+        state.page.pokemon[tile.dataset.slot] = mon;
+        paintTile(tile, mon);
+    }
+
     const toggleFavorite = (mon) => act(mon, 'setFavorite', !mon.favorite).then(refresh);
 
     const ACTIONS = {
@@ -1054,8 +1209,7 @@
             act(state.details, 'lockMove', move.m, !move.locked);
         },
         'take-back': () => act(state.details, 'takeBack', expected(state.details)),
-        evolve: () => act(state.details, 'evolve'),
-        region: () => call('openActiveRegion'),
+        pick: ({species}) => pick(Number(species)),
         'copy-gift-id': () => act(state.details, 'copyGiftId'),
         chart: (_, target) => turnChart(target.closest('.previous') ? -1 : 1),
     };
@@ -1069,9 +1223,21 @@
         if (!part?.dataset.tip) part = null;
         if (part === tipped) return;
         clearTimeout(tipTimer);
+        if (tipped?.dataset.tipOnce) {
+            delete tipped.dataset.tip;
+            delete tipped.dataset.tipOnce;
+        }
         tipped = part;
         $('tip').classList.add('hidden');
         if (part) tipTimer = setTimeout(openTip, TIP_DELAY);
+    }
+
+    // For a part that has no tip until it is clicked. It stays while the mouse or the focus does.
+    function tipNow(part, text) {
+        tipFor(null);
+        Object.assign(part.dataset, {tip: text, tipOnce: 'true'});
+        tipped = part;
+        openTip();
     }
 
     // As wide as its longest line, so that both sides have the same space.
@@ -1083,7 +1249,7 @@
         box.style.width = `${Math.ceil(width + 2 * (left - box.getBoundingClientRect().left))}px`;
     }
 
-    // Above the part, or below it when there is no room.
+    // Above the part, or below it when there is no room
     function openTip() {
         if (!tipped?.isConnected) return tipFor(null);
         const box = $('tip');
@@ -1154,6 +1320,10 @@
             const near = closest(scope.querySelectorAll(group));
             if (near && (dy || !near.aside)) return near.control;
         }
+        // In the corner of the picture, the caps are far to the side of the tabs under it.
+        const caps = scope.querySelector('#pc-picture #use-cap');
+        if (caps && dy < 0 && from.matches('[data-tab]')) return caps;
+        if (caps && dy > 0 && from === caps) return $('panel-tabs').querySelector('[aria-current="true"]');
         const controls = [...scope.querySelectorAll('button:not(:disabled), select, input')].filter((control) => (
             isVisible(control) && !control.closest('[inert]') && !control.matches('.slide')
             // One way into the box, the lists and the tabs: the current one.
@@ -1373,7 +1543,14 @@
             const target = e.target.closest('[data-act]');
             if (target) ACTIONS[target.dataset.act](target.dataset, e.target);
         });
-        onClick('make-active', () => act(state.details, 'makeActive').then(refresh));
+        onClick('evolve', evolve);
+        onClick('make-active', ({currentTarget: button}) => {
+            const {unusable} = state.details;
+            if (unusable) {
+                tipNow(button, inLines(unusable));
+                rattle($('pc-picture'));
+            } else act(state.details, 'makeActive').then(refresh);
+        });
         onClick('held-item', () => openItems());
         onClick('rename', openRename);
         onClick('trade', () => state.details.kept || act(state.details, 'trade'));
@@ -1418,7 +1595,9 @@
             let pressed = null;
             popUp.addEventListener('pointerdown', (e) => { pressed = e.target; });
             popUp.addEventListener('click', (e) => {
-                if ((e.target === popUp && pressed === popUp) || e.target.closest('[data-close]')) popUp.close();
+                // Nor does the second half of the double click that opened it.
+                const isShade = e.target === popUp && pressed === popUp && performance.now() - openedAt.get(popUp) > 400;
+                if (isShade || e.target.closest('[data-close]')) popUp.close();
             });
             popUp.addEventListener('close', () => onPopUpClosed(popUp));
         }
@@ -1449,6 +1628,14 @@
             const tile = e.target.closest('[data-item]');
             if (tile) give(tile.dataset.item);
         });
+        $('evolution-list').addEventListener('click', (e) => {
+            const tile = e.target.closest('[data-choice]');
+            if (!tile || tile.getAttribute('aria-disabled')) return;
+            $('evolution-picker').close();
+            state.picked = Number(tile.dataset.choice);
+            paintEvolve();
+            evolveInto(state.picked);
+        });
         onClick('take-item', () => {
             const {mon} = state.items;
             $('item-picker').close();
@@ -1456,7 +1643,10 @@
         });
 
         // One cursor for the mouse and the keyboard
+        let inPlace = null;  // The tile or the large picture under them
         const point = (e) => {
+            const place = e.target.closest?.('.mon, #pc-picture');
+            if (place !== inPlace) rattle(inPlace = place);
             const row = e.target.closest?.('.move, .item, [data-move]');
             for (const other of document.querySelectorAll('.move.current')) other.classList.toggle('current', other === row);
             if (row?.matches('.move')) row.classList.add('current');
@@ -1511,7 +1701,8 @@
             visit = request;
             return;
         }
-        const {show = null} = request || {};
+        const {show = null, tab = null} = request || {};
+        if (tab) Object.assign(state, {tab, chart: IVS});
         closeMenu();
         await loadBox({}, show);
         if (show || wanted) await select(show || wanted, true);

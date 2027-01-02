@@ -11,6 +11,7 @@ from ..functions.create_gui_functions import (
     styled_hud_html,
 )
 from ..functions.hp_values import safe_hp_pair
+from ..functions.iv_comparison import is_stronger
 from ..functions.pokemon_functions import find_experience_for_level
 from ..localized_text import type_name
 from ..pixel_theme import TYPES
@@ -37,10 +38,12 @@ class Reviewer_Manager:
         self.ankimon_tracker = ankimon_tracker
         self.life_bar_injected = False
         self._battle_messages = None
+        self._sync_warning = None
         self.seconds = 0
         self.myseconds = 0
         # === PERFORMANCE STATE ===
         self._ownership_cache = {}  # {pokemon_id: bool} — cache HUD ownership DB reads
+        self._stronger_cache = {}  # {(pokemon_id, its IVs): bool} — the same for IV+
         self._last_state = None  # skip redundant HUD repaints when nothing changed
         self._hp_sync_key = None  # live HP already reconciled with the saved row
         self._hp_synced = False  # whether this repaint has saved the live HP
@@ -111,11 +114,48 @@ class Reviewer_Manager:
             self._battle_messages.deleteLater()
             self._battle_messages = None
 
+    def refresh_sync_warning(self):
+        """Update only the warning strip, without a HUD repaint or a save read."""
+        sync = getattr(services, "_save_sync", None)
+        warning = None
+        if (
+            getattr(mw, "state", None) == "review"
+            and sync is not None
+            and services.db is not None
+        ):
+            warning = sync.out_of_sync_targets.get(services.db.db_path)
+        if not warning:
+            self._clear_sync_warning()
+            return
+        if self._sync_warning is None:
+            from .sync_warning import SyncWarning
+
+            # A row below the HUD, so the strip never covers card content, HP
+            # bars or grading buttons, even in a narrow window.
+            layout = mw.mainLayout
+            index = layout.indexOf(mw.bottomWeb)
+            if index < 0:
+                return
+            self._sync_warning = SyncWarning(
+                layout.parentWidget(), lambda: sync.scan(manual=True)
+            )
+            layout.insertWidget(index, self._sync_warning)
+            self._sync_warning.show()
+        self._sync_warning.set_warning(*warning)
+
+    def _clear_sync_warning(self):
+        if self._sync_warning is not None:
+            self._sync_warning.hide()
+            self._sync_warning.deleteLater()
+            self._sync_warning = None
+
     def reviewer_reset_life_bar_inject(self):
         """Clear per-session HUD state when the battle/review session ends."""
         self._clear_battle_messages()
+        self._clear_sync_warning()
         self.life_bar_injected = False
         self._ownership_cache.clear()
+        self._stronger_cache.clear()
         self._last_state = None
         self._hp_sync_key = None
 
@@ -150,6 +190,7 @@ class Reviewer_Manager:
         self._hp_sync_key = None
         if isinstance(self._ownership_cache, dict):
             self._ownership_cache.clear()
+            self._stronger_cache.clear()
         messages = getattr(self, "_battle_messages", None)
         if messages is not None:
             main = self.main_pokemon
@@ -366,6 +407,20 @@ class Reviewer_Manager:
         # A broken save can hold something else, and the engine has "typeless".
         return tuple((key, type_name(key)) for key in keys if key in TYPES)
 
+    def _is_wild_stronger(self):
+        """Whether to show IV+. Like the Poké Ball, this asks the save once for each
+        encounter, and again after the collection changes."""
+        if not self.settings.get("gui.hud_better_iv"):
+            return False
+        wild = self.enemy_pokemon
+        key = wild.id, str(getattr(wild, "iv", None))
+        if key not in self._stronger_cache:
+            try:
+                self._stronger_cache[key] = is_stronger(wild)
+            except Exception:
+                return False
+        return self._stronger_cache[key]
+
     def update_life_bar(self, reviewer, card, ease):
         # GUARD: only repaint on direct calls (refresh_hud / battle_loop pass
         # card=0, ease=0). The reviewer_did_answer_card hook fires with a real
@@ -376,6 +431,7 @@ class Reviewer_Manager:
         if card is not None and not isinstance(card, int):
             return  # Hook received a Card object
 
+        self.refresh_sync_warning()
         if self.enemy_pokemon is None or self.main_pokemon is None:
             self._last_state = None
             return
@@ -422,6 +478,8 @@ class Reviewer_Manager:
                 self._ownership_cache[self.enemy_pokemon.id] = is_pokemon_owned
             except Exception:
                 pass
+
+        is_wild_stronger = self._is_wild_stronger()
 
         # Register keydown listener (8) to toggle HUD visibility. Called every
         # time because Anki reloads the webview on card switches; the JS itself
@@ -556,6 +614,7 @@ class Reviewer_Manager:
             # until some other piece of state happens to change.
             _anki_night_mode(),
             xp_at_level_cap,
+            is_wild_stronger,
         )
         if self._last_state == current_state and card is not None:
             return  # No changes, skip update
@@ -605,6 +664,7 @@ class Reviewer_Manager:
             wild=True,
             owned=is_pokemon_owned,
             types=wild_types,
+            stronger=is_wild_stronger,
         )
         main = None
         if layout > 0:

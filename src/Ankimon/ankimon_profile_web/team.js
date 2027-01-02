@@ -26,6 +26,7 @@
         spriteMode: 'static',
         roster: null,          // null until it is loaded
         tab: 'party',
+        alphabetical: false,   // The order of the types in Matchups
         foe: null,             // The type to meet in Matchups, or null for the team's best
         picker: null,          // { slot } or { xpShare: true } while the picker is open
         type: 'all',
@@ -159,11 +160,12 @@
 
     // The arenas, from the one where the team stands highest to the one where it sinks
     // deepest. Equal ones keep the order of the type chart.
-    function arenas() {
+    function bestFirst() {
         const score = (type) => fighters().reduce((total, m) => total + matchup(m, type).height - 2, 0);
         return [...TYPES].sort((a, b) => score(b) - score(a));
     }
-    const currentFoe = () => state.foe || arenas()[0];
+    const arenas = () => state.alphabetical ? [...TYPES].sort() : bestFirst();
+    const currentFoe = () => state.foe || bestFirst()[0];
 
     // ---------------- What each slot is doing ----------------
     // Saving closes gaps, so the rotation counts members and not slots.
@@ -370,6 +372,10 @@
     // choice below it shows the same rocks, small.
     function renderMatchups() {
         const team = fighters();
+        const order = state.alphabetical ? 'A to Z' : 'Best first';
+        $('matchup-order').querySelector('.choice').textContent = order;
+        $('matchup-order').setAttribute('aria-label', `Type order: ${order}`);
+        $('foes').setAttribute('aria-label', `Type of the wild Pokémon, ${state.alphabetical ? 'from A to Z' : 'your best arena first'}`);
         $('fighters').innerHTML = team.map((m) => `
             <li class="fighter">
                 <span class="rock px-notch"></span>
@@ -441,6 +447,7 @@
 
     function openTab(tab) {
         state.tab = tab;
+        $('matchup-order').classList.toggle('hidden', tab !== 'matchups');
         for (const button of document.querySelectorAll('[data-tab]')) {
             button.setAttribute('aria-current', button.dataset.tab === tab);
             $(button.dataset.tab).classList.toggle('hidden', button.dataset.tab !== tab);
@@ -572,6 +579,7 @@
 
     // Why a Pokémon cannot be picked, or '' if it can.
     function refusal(m) {
+        if (m.unusable) return `${m.n}: ${m.unusable}`;
         const slot = state.picker?.xpShare ? -1 : state.team.findIndex((other) => other && sameId(other, m));
         return slot < 0 ? '' : slot === state.picker.slot
             ? `${m.n} is already in this slot.`
@@ -589,7 +597,7 @@
         const byName = (a, b) => (a.n || '').localeCompare(b.n || '');
         const orders = { cp: (a, b) => (b.cp || 0) - (a.cp || 0) || byName(a, b), level: (a, b) => (b.l || 0) - (a.l || 0) || byName(a, b), name: byName };
         const found = state.roster
-            .filter((m) => (state.type === 'all' || m.types?.includes(state.type)) && (m.n || '').toLowerCase().includes(query))
+            .filter((m) => (state.type === 'all' || m.types?.includes(state.type)) && [m.nk, m.n].some((name) => name && name.toLowerCase().includes(query)))
             .sort(orders[state.sort]);
         $('picker-sort').value = state.sort;
         $('picker-count').innerHTML = `<b>${num(found.length)}</b> Pokémon`;
@@ -602,16 +610,17 @@
             const refused = refusal(m);
             const chosen = state.picker.xpShare && sameId(m, state.xpShare);
             const slot = state.team.findIndex((other) => other && sameId(other, m));
-            const tag = chosen ? 'Now' : slot >= 0 ? `Slot ${slot + 1}` : '';
+            const tag = m.unusable ? 'Locked' : chosen ? 'Now' : slot >= 0 ? `Slot ${slot + 1}` : '';
             return `
                 <button class="pick px-tile${chosen ? ' chosen' : ''}" data-act="choose" data-id="${esc(m.id)}" aria-disabled="${!!refused}"
                     data-pick="${esc(refused || (state.picker.xpShare ? `Give ${nameIn(m)} half of the XP from each battle.` : `Put ${nameIn(m)} in slot ${state.picker.slot + 1}.`))}">
-                    ${sprite(m)}<b>${nameOf(m)}</b>
+                    ${m.unusable ? `<span class="chained">${sprite(m)}<canvas class="px-chains" width="96" height="96" aria-hidden="true"></canvas></span>` : sprite(m)}<b>${nameOf(m)}</b>
                     ${numbers(m)}
                     <span class="types">${typeLabels(m)}</span>
                     ${tag ? `<span class="px-tag">${tag}</span>` : ''}
                 </button>`;
         }).join('') + (found.length > PICKER_LIMIT ? `<p class="note">The first ${PICKER_LIMIT} of ${num(found.length)}. Search or pick a type to see the rest.</p>` : '');
+        for (const chains of $('roster').querySelectorAll('.px-chains')) pixelChains.hold(chains);
         $('picker-empty').classList.toggle('hidden', found.length > 0);
         $('roster').parentElement.scrollTop = 0;
     }
@@ -671,6 +680,7 @@
         },
         'pick-xp-share': () => { if (!state.wholeTeamXp) openPicker({ xpShare: true }); },
         'xp-share-mode': () => setWholeTeamXp(!state.wholeTeamXp),
+        'matchup-order': () => { state.alphabetical = !state.alphabetical; renderMatchups(); },
         animated: () => setSpriteMode(state.spriteMode === 'animated' ? 'static' : 'animated'),
         choose: ({ id }) => choose(id),
         'sort-previous': () => stepSort(-1),
@@ -774,8 +784,14 @@
         next.scrollIntoView({ block: 'nearest' });
     }
 
-    // The second half of a double click would land on whatever opened under it.
-    const isRepeat = (event) => event.detail > 1 && !event.target.closest('.px-stepper, input, select');
+    // The second half of a double click would land on whatever opened under it, or on
+    // the order in Matchups, which moves to where Discard was.
+    let first = null;  // The control that the first click was on, if each click on it counts
+    const isRepeat = (event) => {
+        const control = event.target.closest('.px-stepper, input, select');
+        if (event.detail < 2) first = control;
+        return event.detail > 1 && (!control || control !== first);
+    };
 
     let closedBy = null;  // The opener of a menu that this click has just closed
 

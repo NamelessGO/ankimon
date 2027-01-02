@@ -92,6 +92,11 @@ class PcBridge(QObject):
     def takeItem(self, individual_id):
         return self._data.take_item(individual_id)
 
+    @pyqtSlot(str, str, str, result="QVariant")
+    def train(self, individual_id, cap, stat):
+        """Use a Bottle Cap. A gold one trains every stat, so ``stat`` is empty."""
+        return self._data.train(individual_id, cap, stat)
+
     @pyqtSlot(str, result="QVariant")
     def release(self, individual_id):
         return self._data.release(individual_id)
@@ -121,9 +126,9 @@ class PcBridge(QObject):
         self._w.open_setting("misc.active_region")
         return {"ok": True}
 
-    @pyqtSlot(str, result="QVariant")
-    def evolve(self, individual_id):
-        return self._data.act(self._evolve, individual_id)
+    @pyqtSlot(str, int, result="QVariant")
+    def evolve(self, individual_id, target):
+        return self._data.act(self._evolve, individual_id, target)
 
     def _make_active(self, individual_id):
         from ..pyobj.collection_dialog import MainPokemon
@@ -178,14 +183,14 @@ class PcBridge(QObject):
         self._w.pending_pc_pokemon = self._data.traded(record, row)
         self._w.push_screen_data()
 
-    def _evolve(self, individual_id):
-        species, target = self._data.ready_evolution(individual_id)
+    def _evolve(self, individual_id, target):
+        species, item = self._data.possible_evolution(individual_id, target)
 
         def open_window():
             from ..singletons import get_evo_window
 
             prompt = get_evo_window()
-            prompt.ask_pokemon_evo(individual_id, species, target)
+            prompt.ask_pokemon_evo(individual_id, species, target, item_name=item)
             # It can still be open behind this window from the last evolution.
             if prompt.isMinimized():
                 prompt.showNormal()

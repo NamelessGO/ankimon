@@ -206,19 +206,23 @@ function renderUndo(status) {
         undo.dataset.help = `Take back the rewards of the last ${reviews} and queue them again.`
             + `|This works while the rewards are unchanged.${sync}`;
     }
-    let asking = false;
     undo.onclick = () => {
-        if (asking) return;
-        asking = true;
+        if (_undoing) return;
+        _undoing = true;
         _replayReport = '';
-        mobileBridge.undoMobileAction(action.id, result => {
-            asking = false;
-            Menu.forget();
-            if (result.error) Menu.alert('Undo didn’t go through', result.error);
-            if (!result.cancelled) loadStatus();
-        });
+        mobileBridge.undoMobileAction(action.id);
     };
 }
+
+// Python calls this once the player has answered.
+let _undoing = false;
+window.mobileUndone = function(result) {
+    _undoing = false;
+    Menu.forget();
+    const problem = result.error || result.message;
+    if (problem) Menu.alert('Undo didn’t go through', problem);
+    if (!result.cancelled) loadStatus();
+};
 
 // The shell calls this when the screen opens, perhaps on another profile.
 window.initializeMobile = function(status) {
@@ -330,10 +334,16 @@ function fillPending(data) {
     renderTeam((data.team_status && data.team_status.team) || [], Boolean(data.hold));
 }
 
-const AUTO_BATTLE_HELP = {
-    1: 'Catch every wild Pokémon. Catching gives no Pokémon XP.',
-    2: 'Defeat wild Pokémon for XP. Shiny, wishlist and always-caught ones are still caught.',
-};
+function autoBattleHelp(data) {
+    if (data.auto_battle === 1) return 'Catch every wild Pokémon. Catching gives no Pokémon XP.';
+    if (data.auto_battle === 2) {
+        const kinds = data.catch_stronger ? 'wishlist, stronger' : 'wishlist';
+        return `Defeat wild Pokémon for XP. Shiny, ${kinds} and always-caught ones are still caught.`;
+    }
+    const missing = data.catch_new_scope === 'collection' ? 'missing from your PC' : 'you have never caught';
+    const stronger = data.catch_stronger ? ' or stronger than yours' : '';
+    return `Catch Pokémon ${missing}${stronger} and defeat the rest for XP.`;
+}
 const THIS_PAGE_ONLY = 'Only for mobile and web reviews. Your battle settings stay as they are.';
 
 // Auto-Resolve All has its own two settings, apart from those in Settings.
@@ -344,10 +354,9 @@ function renderBattleSettings(data) {
     byId('catch-rare').firstElementChild.textContent = data.catch_rare ? 'On' : 'Off';
     document.querySelectorAll('#battle-settings :is(button, select)').forEach(control => { control.disabled = onHold; });
 
-    const missing = data.catch_new_scope === 'collection' ? 'missing from your PC' : 'you have never caught';
     const paused = 'This can’t change while rewards are paused.';
     byId('auto-battle-row').dataset.help = onHold ? paused
-        : `${AUTO_BATTLE_HELP[data.auto_battle] || `Catch Pokémon ${missing} and defeat the rest for XP.`}|${THIS_PAGE_ONLY}`;
+        : `${autoBattleHelp(data)}|${THIS_PAGE_ONLY}`;
     byId('catch-rare-row').dataset.help = onHold ? paused
         : data.catch_rare
             ? `Always caught: ${(data.rare_kinds || []).join(', ')}.|Pick the tiers in Settings. This switch is only for mobile and web reviews.`

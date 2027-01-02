@@ -365,7 +365,7 @@ class SettingsWindow(QMainWindow):
                             "Allow Background Checks",
                             "Allow AnkiWeb Updates",
                             "Prevent Ankimon News on Startup",
-                            "Developer Mode",
+                            "Startup Backups",
                         ]
                     },
                     "Discord Integration": {
@@ -465,6 +465,7 @@ class SettingsWindow(QMainWindow):
                             "Show Pokémon Level",
                             "Show Pokémon Name",
                             "Show Enemy Type",
+                            "Show Enemy IV+",
                             "Show Player Status",
                             "Show Enemy Status",
                             "Status Style",
