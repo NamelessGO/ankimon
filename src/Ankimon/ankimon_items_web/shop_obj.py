@@ -127,9 +127,11 @@ from ..functions.pokedex_functions import (
 )
 from ..business import calculate_cp_from_dict
 from ..functions.hp_recovery import heal_item_summary
+from ..functions.ivs import BOTTLE_CAPS
 from ..functions.status_cures import cures_status, item_key, status_cure_summary
 from ..functions.item_usage import (
     ONE_TIME_ITEMS,
+    bottle_cap_summary,
     is_unavailable_berry_or_gem,
     is_unavailable_consumable,
 )
@@ -464,6 +466,26 @@ class SettingsBridge(QObject):
         return self._w.handle_wishlist_item_search(query)
 
 
+def _answer_later(view, callback, work):
+    """Run ``work`` once the page has its answer, and pass the result to ``callback``.
+
+    For anything that asks a question: its window is a web page, too, and Qt loads
+    none while another page waits for the end of a call.
+    """
+
+    def run():
+        try:
+            result = work()
+        except Exception as error:
+            result = {"ok": False, "message": str(error)}
+        if is_alive(view):
+            view.page().runJavaScript(
+                f"if (window.{callback}) window.{callback}({json.dumps(result)});"
+            )
+
+    QTimer.singleShot(0, run)
+
+
 class ItemsBridge(QObject):
     """Items-screen actions — only meaningful when Items is loaded."""
 
@@ -485,6 +507,14 @@ class ItemsBridge(QObject):
         self._w.push_screen_data()
         return result
 
+    @pyqtSlot(str, int, result="QVariant")
+    def sell(self, item_name, count):
+        from ..functions.item_selling import sell
+
+        result = sell(item_name, count)
+        self._w.push_screen_data()
+        return result
+
     @pyqtSlot(result="QVariant")
     def reroll(self):
         result = self._w.handle_reroll()
@@ -500,11 +530,28 @@ class ItemsBridge(QObject):
         """True once on each computer, to explain the outline of the bars."""
         return first_times("catch-odds", 1)
 
+    @pyqtSlot()
+    def trainInPc(self):
+        """Open the Pokémon PC where a Bottle Cap is used."""
+        self._w.pending_pc_tab = "stats"
+        self._w.load_screen(SCREEN_PC)
+
     @pyqtSlot(str, result="QVariant")
     def useItem(self, item_name):
-        result = self._w.handle_use(item_name)
-        self._w.push_screen_data()
-        return result
+        return self._use(item_name, lambda: self._w.handle_use(item_name))
+
+    def _use(self, item_name, use):
+        from ..functions import encounter_data, rotom
+
+        def work():
+            result = use()
+            self._w.push_screen_data()
+            return result
+
+        if item_name.lower() not in encounter_data.FOSSIL_HALVES | {rotom.CATALOG}:
+            return work()
+        _answer_later(self._w.webview_items, "itemUsed", work)
+        return {"asking": True}
 
     @pyqtSlot(str, result="QVariant")
     def toggleWishlist(self, item_name):
@@ -531,9 +578,10 @@ class ItemsBridge(QObject):
 
     @pyqtSlot(str, str, result="QVariant")
     def useItemOnPokemon(self, item_name, individual_id):
-        result = self._w.handle_use_with_target(item_name, individual_id)
-        self._w.push_screen_data()
-        return result
+        return self._use(
+            item_name,
+            lambda: self._w.handle_use_with_target(item_name, individual_id),
+        )
 
     @pyqtSlot(str, str, result="QVariant")
     def unequipItem(self, individual_id, item_name):
@@ -783,6 +831,9 @@ class MobileBridge(QObject):
                 "estimates_loading": estimates_loading,
                 "auto_battle": auto_battle or 3,
                 "catch_new_scope": catch_new_scope,
+                "catch_stronger": bool(
+                    settings_obj.get("battle.auto_catch_better_iv", False)
+                ),
                 "catch_rare": bool(rare_kinds),
                 "rare_kinds": rare_kinds,
                 "main_pokemon_name": main_pokemon_name,
@@ -850,8 +901,13 @@ class MobileBridge(QObject):
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    @pyqtSlot(str, result="QVariant")
-    def undoMobileAction(self, action_id: str) -> dict:
+    @pyqtSlot(str)
+    def undoMobileAction(self, action_id: str) -> None:
+        _answer_later(
+            self._w.webview_mobile, "mobileUndone", lambda: self._undo(action_id)
+        )
+
+    def _undo(self, action_id: str) -> dict:
         """Confirm outside the transaction and recheck the exact game afterwards."""
         from ..functions import mobile_undo, mobile_sync
 
@@ -2210,6 +2266,8 @@ class AnkimonItemsWeb(QDialog):
         self.pc_data = PcData(self._lookup_description, visible_part)
         # The Pokémon that the PC opens at its next push, such as one from a trade.
         self.pending_pc_pokemon = None
+        # The tab of its details, such as the one where a Bottle Cap is used.
+        self.pending_pc_tab = None
         # The setting that Settings puts the cursor on at its next push.
         self._pending_setting = None
         # Live updates: map of screen -> bound method that pushes fresh data to
@@ -2661,8 +2719,8 @@ class AnkimonItemsWeb(QDialog):
         elif self.current_screen == SCREEN_PC:
             # The page asks for the box and the Pokémon that it shows.
             self.pc_data.forget()
-            data = {"show": self.pending_pc_pokemon}
-            self.pending_pc_pokemon = None
+            data = {"show": self.pending_pc_pokemon, "tab": self.pending_pc_tab}
+            self.pending_pc_pokemon = self.pending_pc_tab = None
             js = f"if (window.initializePc) window.initializePc({json.dumps(data)});"
             self.webview_pc.page().runJavaScript(js)
         elif self.current_screen == SCREEN_MOBILE:
@@ -2728,9 +2786,9 @@ class AnkimonItemsWeb(QDialog):
         QTimer.singleShot(0, self._run_live_refresh)
 
     def refresh_balls(self):
-        """Keep the odds and the Throw button right while the Bag is open in a review.
+        """Keep the odds, the Throw button and the cash right while the Bag is open in a review.
 
-        Runs after every card. It sends only the quantities and the Item Wishlist, which
+        Runs after every card. It sends only these, the quantities and the Item Wishlist, which
         an item leaves at its goal: all the data would read each Pokémon in the collection."""
         if (
             self.current_screen != SCREEN_ITEMS
@@ -2741,11 +2799,14 @@ class AnkimonItemsWeb(QDialog):
         from ..functions.item_wishlist import goals
 
         owned = {row["item_name"]: row["quantity"] for row in services.db.get_all_items()}
-        wishes = {"item_wishlist": self._wishlist_setting_ids(), "wishlist_goals": goals()}
+        rest = {
+            "throw": self.item_window.throw_state(),
+            "cash": int(services.settings.get("trainer.cash") or 0),
+            "item_wishlist": self._wishlist_setting_ids(),
+            "wishlist_goals": goals(),
+        }
         self.webview_items.page().runJavaScript(
-            "if (window.refreshBalls) window.refreshBalls("
-            f"{json.dumps(self.item_window.throw_state())}, {json.dumps(owned)},"
-            f" {json.dumps(wishes)});"
+            f"if (window.refreshBalls) window.refreshBalls({json.dumps(owned)}, {json.dumps(rest)});"
         )
 
     def show_waiting_updates(self):
@@ -3167,11 +3228,13 @@ class AnkimonItemsWeb(QDialog):
                 items[-1]["left"] = left[name]
 
         # The Item Wishlist: what is on it, and which of these items it takes.
+        from ..functions.item_selling import sell_price
         from ..functions.item_wishlist import goals, item_pool as _wishlist_pool
 
         saved_wishlist = self._wishlist_setting_ids()
         wishlist_pool = set(_wishlist_pool())
         for entry in items:
+            entry["sell_price"] = sell_price(entry["name"])
             entry["wishable"] = (
                 entry["name"] in wishlist_pool or entry["name"] in saved_wishlist
             )
@@ -3291,9 +3354,10 @@ class AnkimonItemsWeb(QDialog):
             # scale with max HP here. The summary is in English, so other
             # languages keep the flavor text too.
             heal_summary = heal_item_summary(name.lower())
-            cure_summary = status_cure_summary(name)  # In every language
-            if cure_summary:
-                entry["description"] = cure_summary
+            # In every language
+            own_summary = status_cure_summary(name) or bottle_cap_summary(name)
+            if own_summary:
+                entry["description"] = own_summary
             elif heal_summary and _lang_code() == "en":
                 entry["description"] = heal_summary
             elif heal_summary:
@@ -3328,6 +3392,8 @@ class AnkimonItemsWeb(QDialog):
                 return "evolution"
             if item_key(name) in getattr(bag, "ev_items", set()):
                 return "ev"
+        if item_key(name) in BOTTLE_CAPS:
+            return "iv"
         return "other"
 
     @staticmethod
@@ -4135,6 +4201,11 @@ class AnkimonItemsWeb(QDialog):
                     and settings_schema.is_unchanged_secret_placeholder(raw_val)
                 ):
                     continue
+                if (
+                    key in ("leaderboard.username", "leaderboard.api_key")
+                    and isinstance(raw_val, str)
+                ):
+                    raw_val = raw_val.strip()
                 # A saved volume of 1 or UTC offset of 0 can come back as
                 # an int. Keep fractional edits like 45% and UTC+5.5.
                 default = DEFAULT_CONFIG.get(key)
@@ -4209,6 +4280,33 @@ class AnkimonItemsWeb(QDialog):
                 pass
             return {"ok": False, "message": f"Save failed: {e}"}
 
+        leaderboard_keys = {
+            "misc.leaderboard",
+            "leaderboard.username",
+            "leaderboard.api_key",
+        }
+        leaderboard_touched = any(str(k) in leaderboard_keys for k in payload)
+        leaderboard_toast = None
+        if leaderboard_touched:
+            join_seq = getattr(self, "_leaderboard_join_seq", 0) + 1
+            self._leaderboard_join_seq = join_seq
+            if final_config.get("misc.leaderboard"):
+                username = str(final_config.get("leaderboard.username", "") or "").strip()
+                api_key = str(final_config.get("leaderboard.api_key", "") or "").strip()
+                if not username or not api_key:
+                    msg, is_error = self._leaderboard_join_message(
+                        "credentials_missing"
+                    )
+                    leaderboard_toast = {"message": msg, "is_error": is_error}
+                else:
+                    if services.trainer_card is not None:
+                        services.trainer_card.sync_leaderboard(
+                            force=True,
+                            on_result=lambda outcome, seq=join_seq: (
+                                self._notify_leaderboard_join_from_thread(outcome, seq)
+                            ),
+                        )
+
         self.apply_theme()
         # Apply sprite visibility to web views and then refresh hotkeys.
         self._apply_sprite_visibility(
@@ -4227,13 +4325,45 @@ class AnkimonItemsWeb(QDialog):
             if logger:
                 logger.log("error", f"Failed to emit settings_changed event: {e}")
 
+        response = {"ok": True, "message": "Settings saved."}
         if adjustments:
-            return {
-                "ok": True,
-                "message": "Saved (with adjustments).",
-                "adjustments": adjustments,
-            }
-        return {"ok": True, "message": "Settings saved."}
+            response["message"] = "Saved (with adjustments)."
+            response["adjustments"] = adjustments
+        if leaderboard_toast is not None:
+            response["leaderboard_toast"] = leaderboard_toast
+        return response
+
+    @staticmethod
+    def _leaderboard_join_message(outcome):
+        if outcome == "ok":
+            return "Connected to the Ankimon leaderboard.", False
+        if outcome == "credentials_missing":
+            return "Add your username and API key to join the leaderboard.", True
+        if outcome == "network":
+            return "Leaderboard sync failed: could not reach the server.", True
+        if isinstance(outcome, str) and outcome.startswith("http:"):
+            status = outcome.split(":", 1)[1]
+            if status in ("401", "403"):
+                return "The leaderboard didn't accept your username and API key.", True
+            return f"Leaderboard sync failed (server responded {status}).", True
+        return "Leaderboard sync failed.", True
+
+    def _notify_leaderboard_join(self, outcome, seq=None):
+        if seq is not None and seq != getattr(self, "_leaderboard_join_seq", 0):
+            return
+        message, is_error = self._leaderboard_join_message(outcome)
+        webview = getattr(self, "webview_settings", None)
+        if not is_alive(webview):
+            return
+        webview.page().runJavaScript(
+            "if (window.showSettingsToast) "
+            f"window.showSettingsToast({json.dumps(message)}, {json.dumps(is_error)});"
+        )
+
+    def _notify_leaderboard_join_from_thread(self, outcome, seq=None):
+        services.ui.run_on_main(
+            lambda: self._notify_leaderboard_join(outcome, seq)
+        )
 
     def _on_settings_changed(self, data):
         """React to a settings_changed event from any source (web settings

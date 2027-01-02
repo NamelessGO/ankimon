@@ -66,8 +66,15 @@ SCREENS = {
             "update_manager.js",
             "update_manager.css",
         ),
+        (
+            "ankisync",
+            "ankisync_web",
+            "ankisync.html",
+            "ankisync.js",
+            "ankisync.css",
+        ),
         ("team", "ankimon_profile_web", "team.html", "team.js", "team.css"),
-        ("pc", "ankimon_pc_web", "pc.html", "pc.js evolution.js", "pc.css"),
+        ("pc", "ankimon_pc_web", "pc.html", "pc.js evolution.js bottle-caps.js", "pc.css"),
         (
             "mobile",
             "ankimon_mobile_web",
