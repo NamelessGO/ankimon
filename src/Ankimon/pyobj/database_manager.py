@@ -31,6 +31,13 @@ from ..resources import (
     team_pokemon_path as team_path,
 )
 from ..functions.gift_lock import UNLOCK_LEVEL, unlock_level, why_locked
+from ..functions.ivs import (
+    BEST_IV,
+    TRAINED,
+    add_training,
+    counted_ivs,
+    trained_stats,
+)
 
 
 # --- Thread-safe connection layer (Stage A scaffolding) --------------------
@@ -571,7 +578,7 @@ def find_matching_captured(
 SHEDINJA_DEX_ID = 292
 
 # Bump when pokedex.json corrects a form's ability, to re-run the startup refresh.
-SPECIES_ABILITY_REFRESH = "1"
+SPECIES_ABILITY_REFRESH = "2"
 
 
 def _ability_key(name: Any) -> str:
@@ -776,7 +783,8 @@ class AnkimonDB:
         """
         level = cls._hp_integer(data.get("level")) or 5
         ev = data.get("ev") if isinstance(data.get("ev"), dict) else {}
-        iv = data.get("iv") if isinstance(data.get("iv"), dict) else {}
+        iv = counted_ivs(data)
+        iv = iv if isinstance(iv, dict) else {}
         base_stats = data.get("base_stats")
         base_hp = cls._hp_integer(
             base_stats.get("hp") if isinstance(base_stats, dict) else None
@@ -1761,6 +1769,11 @@ class AnkimonDB:
         except Exception as e:
             self._log("error", f"Failed to check the locked gifts on startup: {e}")
 
+        try:
+            self._restore_training()
+        except Exception as e:
+            self._log("error", f"Failed to restore trained stats on startup: {e}")
+
     def _restore_gift_marks(self):
         """Mark the Pokemon of a gift again if an older Ankimon saved it without that.
 
@@ -1814,6 +1827,53 @@ class AnkimonDB:
                 (self._obfuscate(pokemon), individual_id),
             )
             conn.commit()
+
+    def _restore_training(self):
+        """Give back what Bottle Caps trained if an older Ankimon saved the Pokemon without it.
+
+        Versions from before Bottle Caps drop it from each Pokemon that becomes the active
+        one. The save can have been in one after a downgrade, or on another computer.
+        """
+        from ..business import update_saved_cp
+
+        conn = self._get_connection()
+        notes = conn.execute(
+            "SELECT data FROM pokemon_history WHERE individual_id GLOB 'hyper-trained:*'"
+        ).fetchall()
+        for note in (self._deobfuscate(row["data"]) for row in notes):
+            if not isinstance(note, dict):
+                continue
+            individual_id = note["individual_id"].removeprefix("hyper-trained:")
+            row = conn.execute(
+                "SELECT data FROM captured_pokemon WHERE individual_id = ?",
+                (individual_id,),
+            ).fetchone()
+            pokemon = self._deobfuscate(row["data"]) if row else None
+            if not isinstance(pokemon, dict) or not (
+                set(trained_stats(note)) - set(trained_stats(pokemon))
+            ):
+                continue
+            add_training(pokemon, trained_stats(note))
+            update_saved_cp(pokemon)
+            conn.execute(
+                "UPDATE captured_pokemon SET data = ? WHERE individual_id = ?",
+                (self._obfuscate(pokemon), individual_id),
+            )
+            conn.commit()
+
+    def _note_training(self, cursor, pokemon_data):
+        """Keep the trained stats in a row that no older Ankimon changes. The caller commits."""
+        trained = trained_stats(pokemon_data)
+        if trained:
+            note = {
+                "individual_id": f"hyper-trained:{pokemon_data['individual_id']}",
+                TRAINED: list(trained),
+            }
+            cursor.execute(
+                "INSERT INTO pokemon_history (individual_id, data) VALUES (?, ?) "
+                "ON CONFLICT(individual_id) DO UPDATE SET data = excluded.data",
+                (note["individual_id"], self._obfuscate(note)),
+            )
 
     def _bench_locked_main(self):
         """Choose another main Pokemon if the player may not use this one yet.
@@ -2068,7 +2128,7 @@ class AnkimonDB:
         return pokemon_data
 
     def _carry_locks_and_gift(self, cursor, pokemon_data):
-        """Keep the saved move locks, undo data and gift when a record lacks them.
+        """Keep the saved locks, undo data, gift and training when a record lacks them.
 
         ``gift_id`` marks a Pokemon from a gift code, ``gift_from`` names who gave it, and
         ``unlock_level`` is in gift_lock.py. Runs first of the carries: write intent is
@@ -2087,7 +2147,9 @@ class AnkimonDB:
             return pokemon_data
         marks = ("gift_id", "gift_from", UNLOCK_LEVEL)
         gift = {key: stored[key] for key in marks if stored.get(key)}
-        return carry(stored, {**pokemon_data, **gift})
+        pokemon_data = {**pokemon_data, **gift}
+        add_training(pokemon_data, trained_stats(stored))
+        return carry(stored, pokemon_data)
 
     def save_pokemon(
         self,
@@ -2157,6 +2219,7 @@ class AnkimonDB:
                     (individual_id, obfuscated_data),
                 )
             self._note_level_lock(cursor, pokemon_data)
+            self._note_training(cursor, pokemon_data)
             if accept_monthly_challenge:
                 self._write_monthly_challenge_state(cursor, individual_id, 1)
             for key, value in (user_data or {}).items():
@@ -2864,7 +2927,11 @@ class AnkimonDB:
     def replace_pokemon(
         self, pokemon_data: Dict[str, Any], old_individual_id: str
     ) -> bool:
-        """Replaces a pokemon with the given individual_id with the given pokemon_data."""
+        """Replaces a pokemon with the given individual_id with the given pokemon_data.
+
+        In the same transaction, what the old one held goes back to the bag, and its
+        place on the team and its pending mobile moves are deleted.
+        """
 
         pokemon_data = self._canonicalize_pokemon_hp(pokemon_data)
         obfuscated_data = self._obfuscate(pokemon_data)
@@ -2906,7 +2973,7 @@ class AnkimonDB:
                     # Does the pokemon being replaced exist?
                     cursor.execute(
                         "SELECT is_main, CASE WHEN json_type(data, '$.id') IN ('true', 'false') "
-                        "THEN NULL ELSE pokedex_id END FROM captured_pokemon WHERE individual_id = ?",
+                        "THEN NULL ELSE pokedex_id END, data FROM captured_pokemon WHERE individual_id = ?",
                         (old_individual_id,),
                     )
                     row = cursor.fetchone()
@@ -2929,6 +2996,12 @@ class AnkimonDB:
                         self._log("error", "A locked Pokémon can't replace the main one.")
                         return False
                     old_id = self._coerce_pokedex_id(row[1])
+                    old_data = self._deobfuscate(row[2])
+                    held_item = (
+                        old_data.get("held_item") if isinstance(old_data, dict) else None
+                    )
+                    if not isinstance(held_item, str) or not held_item.strip():
+                        held_item = None
 
                     # Does the incoming Pokémon already exist somewhere else?
                     cursor.execute(
@@ -2957,8 +3030,26 @@ class AnkimonDB:
                         """,
                         (new_individual_id, is_main, obfuscated_data, old_individual_id),
                     )
+                    # Read before a second statement replaces it.
                     replaced = cursor.rowcount > 0
-                    self._note_level_lock(cursor, pokemon_data)
+                    if replaced:
+                        if held_item is not None:
+                            cursor.execute(
+                                "UPDATE items SET quantity = quantity + 1 WHERE item_name = ?",
+                                (held_item,),
+                            )
+                            if cursor.rowcount == 0:
+                                self.add_item(held_item, 1, commit=False)
+                        cursor.execute(
+                            "DELETE FROM team WHERE individual_id = ?",
+                            (old_individual_id,),
+                        )
+                        cursor.execute(
+                            "DELETE FROM pending_mobile_moves WHERE individual_id = ?",
+                            (old_individual_id,),
+                        )
+                        self._note_level_lock(cursor, pokemon_data)
+                        self._note_training(cursor, pokemon_data)
                     cursor.execute(f"RELEASE SAVEPOINT {savepoint}")
                     savepoint_active = False
                     pre_pop_seq = self._current_owned_ids_populate_seq()
@@ -3067,6 +3158,23 @@ class AnkimonDB:
             (pokedex_id,),
         )
         return cursor.fetchone() is not None
+
+    def best_iv_total(self, pokedex_ids) -> Optional[int]:
+        """The highest sum of IVs among the owned Pokémon with one of these ids.
+
+        As everywhere, a stat that a Bottle Cap trained counts as the best one.
+        """
+        total = " + ".join(
+            f"CASE WHEN json_extract(data, '$.{TRAINED}') LIKE '%\"{stat}\"%' "
+            f"THEN {BEST_IV} ELSE json_extract(data, '$.iv.{stat}') END"
+            for stat in ("hp", "atk", "def", "spa", "spd", "spe")
+        )
+        cursor = self.execute(
+            f"SELECT MAX({total}) FROM captured_pokemon "
+            f"WHERE pokedex_id IN ({', '.join('?' * len(pokedex_ids))})",
+            tuple(pokedex_ids),
+        )
+        return cursor.fetchone()[0]
 
     def get_all_pokemon_ids(self) -> set:
         """Returns a set of all captured pokemon's pokedex IDs using the virtual index."""
