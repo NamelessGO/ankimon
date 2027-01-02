@@ -21,6 +21,7 @@ KNOWN_MONTHLY_CHALLENGES = {
     "7b581fa6-0e56-4f4e-bd4e-a5eabf2634a7": "October 2026",
     "5b1d354f-e0f2-4b1b-9aaf-9970c93f4b0d": "November 2026",
     "126455ea-f8d7-48e7-9655-d5a7b939ae84": "December 2026",
+    "4beb7d98-e7a8-409c-9b22-804f02795188": "January 2027",
 }
 
 MonthlyTag = Union[str, bool, None]

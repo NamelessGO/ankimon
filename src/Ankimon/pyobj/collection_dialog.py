@@ -210,6 +210,7 @@ def MainPokemon(
         gift_id=pokemon_data.get("gift_id"),
         gift_from=pokemon_data.get("gift_from"),
         monthly_challenge=pokemon_data.get("monthly_challenge"),
+        hyper_trained=pokemon_data.get("hyper_trained"),
         pokemon_defeated=pokemon_data.get("pokemon_defeated", 0),
         everstone=pokemon_data.get("everstone", False),
         evolution_rejected=pokemon_data.get("evolution_rejected", False),
