@@ -221,7 +221,7 @@ Dusk Lycanroc needs the evening and a Rockruff with the ability Own Tempo. In 2.
 It means: set your active region to Hisui. There is no map and nowhere to travel to. It is a setting.
 
 1. Open **Ankimon → Settings… → Wild Pokémon → Encounters**.
-2. Set **Active region** to **Hisui (Gen 8)** and save.
+2. Set **Active region** to **Hisui (Gen 4 & 8)** and save.
 3. Open **Ankimon → Collection → Pokémon PC**, click Stantler, open the **Evolution** tab and press **Evolve**.
 
 The message is from versions before 2.8.0-E. Since then the PC says "Switch Active region to Hisui", and a **Switch region** button takes you to the setting.
@@ -234,7 +234,7 @@ Stantler needs 20 hits with Psyshield Bash and the active region set to Hisui.
 
 1. Get Stantler to level 21, when it learns Psyshield Bash. If it is past that, teach it the move in the PC, on the **Moves** tab.
 2. Make it your main Pokémon and hit 20 times with Psyshield Bash. The **Evolution** tab counts them, and mobile battles count too.
-3. Set **Active region** to **Hisui (Gen 8)** under **Ankimon → Settings… → Wild Pokémon → Encounters**, and save.
+3. Set **Active region** to **Hisui (Gen 4 & 8)** under **Ankimon → Settings… → Wild Pokémon → Encounters**, and save.
 4. Press **Evolve** on the Evolution tab.
 
 To pick the move yourself each turn, turn on **Ankimon → Settings… → Battle → Choose moves**. That halves your XP. A miss doesn't count, unless you turn on **Count missed moves** under **Training → Evolution**. After the 20 hits, it can forget the move.
@@ -497,9 +497,15 @@ CP doesn't count moves, ability, nature, type or held item. So of two Pokémon w
 
 You see the CP in **Ankimon → Collection → Pokémon PC**. The **Stats** tab there shows stats, IVs and EVs.
 
+## Do Legendary Pokémon have better IVs?
+
+Yes, in versions after 2.9.2. A new Legendary, Mythical or Ultra Beast has 31 in at least three stats, at random, and so do their Mega and other forms. Most other Pokémon get 0 to 31 in each stat. A Paradox Pokémon only has the three if it is also Legendary, such as Koraidon.
+
+Pokémon you caught before that keep the IVs they have. A Bottle Cap can [raise them](items-money-progress.md#what-do-bottle-caps-do).
+
 ## Why is my legendary weaker than Slaking or a pseudo-legendary like Garchomp?
 
-That is normal. "Legendary" says how rare a Pokémon is, not how strong. Many legendaries have lower base stats than pseudo-legendaries. CP at level 100 with average IVs and no EVs:
+That is normal. "Legendary" says how rare a Pokémon is, not how strong. Many legendaries have lower base stats than pseudo-legendaries. CP at level 100 with an IV of 15 in every stat and no EVs:
 
 | Pokémon | CP |
 |---|---|
@@ -528,7 +534,7 @@ No. The Ankidex shows Truant as Slaking's ability, and in the main games it make
 - **Evolve it.**
 - **Give it an item to hold.**
 
-IVs and nature are set when you catch a Pokémon, and nothing changes them. For better ones, catch another. In the PC you can sort by **IV total**.
+IVs and nature are set when you catch a Pokémon. In versions after 2.9.2, a [Bottle Cap](items-money-progress.md#what-do-bottle-caps-do) makes an IV count as 31. Nothing changes the nature. In the PC you can sort by **IV total**.
 
 How you answer matters too: with **Review-based damage** on, better ratings on your cards mean harder hits.
 
@@ -640,7 +646,7 @@ It doesn't work with your main Pokémon, or if both Pokémon are the same specie
 
 ## What does a Pokémon keep when I trade it?
 
-It keeps its species and form, level, gender, shininess, IVs, EVs, nature and moves. A code made with **Legacy Mode** has no nature, so that Pokémon arrives with the Serious nature.
+It keeps its species and form, level, gender, shininess, IVs, EVs, what Bottle Caps trained, nature and moves. A code made with **Legacy Mode** has no nature, so that Pokémon arrives with the Serious nature.
 
 It loses its nickname, its friendship (back to 0), its count of defeated Pokémon and its progress toward the next level. Its ability is picked again at random. A held item stays with the player who gave the Pokémon away, back in their bag.
 
